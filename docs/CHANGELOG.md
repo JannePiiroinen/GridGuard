@@ -151,6 +151,15 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The event reasoning view (`event.html?id=`, opened by clicking a span or from a queue card's map
+  popup) on `GET /events/{id}`: the span on a small map with its corridor, reference strip, the
+  observed change and every explainer touching them; what was measured (area, change against the
+  reference strip, data age, p, score, readiness level); why it is in its state (the explainer, each
+  rejection reason, or the disturbance that leaves it unchecked); the three options with price and
+  delay, the recommended one marked; the crew request from a fixed template; every field report kept
+  side by side; the ledger link. An unchecked event never reads as a change. Checked over CDP on an
+  unexplained, an explained, an unchecked and a two-report event, online and isolated.
+  `POST /events/{id}/action` is not built yet: the contract has no table for actions.
 - The operator view from `docs/ui-design.md` (written from Janne's pre-event mockups; no mockup markup
   copied): the top bar (line, data age, readiness level, online state, a SIMULATED badge), the funnel,
   the hybrid and maintenance queues with each event's reason, recommended action, price and data age,

@@ -5,48 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GridGuard</title>
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="common.css">
   <style>
-    @font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap;
-      src: url("vendor/fonts/ibm-plex-sans-400.woff2") format("woff2"); }
-    @font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap;
-      src: url("vendor/fonts/ibm-plex-sans-600.woff2") format("woff2"); }
-    @font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap;
-      src: url("vendor/fonts/ibm-plex-mono-500.woff2") format("woff2"); }
-
-    /* Tokens: docs/ui-design.md */
-    :root {
-      --bg: #0E151B; --bar: #0A1015; --panel: #16212A; --panel-2: #24313D; --line: #26343F;
-      --text: #E6ECEF; --muted: #9AA8B3;
-      --unexplained: #F08A4B; --explained: #6E9BE0; --unchecked: #B39BE0; --none: #6F7C77;
-      --ok: #5FC08A; --bad: #E05A4F; --sim: #F8B892;
-      --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-      --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-      font: 14px/1.45 var(--sans); }
-    body { display: flex; flex-direction: column; height: 100vh; }
-    .mono { font-family: var(--mono); font-weight: 500; }
-    .muted { color: var(--muted); }
-
-    header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
-      padding: 12px 20px; background: var(--bar); border-bottom: 1px solid var(--line); }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; }
-    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
-      background: var(--panel-2); font-size: 13px; }
-    .spacer { flex: 1; }
-    .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-    .status[data-state="online"] { color: var(--text); }
-    .status[data-state="online"] .dot { background: var(--ok); }
-    .status[data-state="degraded"] .dot { background: var(--unexplained); }
-    .status[data-state="offline"] .dot { background: var(--bad); }
-    .sim-badge { font-size: 12px; font-weight: 600; letter-spacing: 0.4px; padding: 3px 9px;
-      border-radius: 6px; border: 1px dashed var(--unexplained); color: var(--sim); }
-    .sim { font-size: 11px; font-weight: 600; letter-spacing: 0.3px; color: var(--sim);
-      border: 1px dashed var(--unexplained); border-radius: 4px; padding: 0 5px; }
-    [hidden] { display: none !important; }
-
     .layout { flex: 1; display: flex; min-height: 0; }
     aside { flex: 1 1 340px; max-width: 420px; padding: 20px; display: flex; flex-direction: column;
       gap: 22px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; }
@@ -83,10 +43,6 @@
     .legend b { grid-column: 1 / -1; font-size: 13px; }
     .legend .count { font-family: var(--mono); text-align: right; padding-left: 12px; }
 
-    .maplibregl-popup-content { background: var(--panel); color: var(--text); border: 1px solid var(--line);
-      border-radius: 8px; padding: 10px 12px; font: 13px/1.45 var(--sans); }
-    .maplibregl-popup-tip { display: none; }
-    .maplibregl-popup-close-button { color: var(--muted); font-size: 18px; padding: 2px 8px; }
     .popup h3 { margin: 0 0 6px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
     .popup dl { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 0; }
     .popup dt { color: var(--muted); }
@@ -192,6 +148,7 @@
         f.properties.state = e ? e.state : "none";
         f.properties.reason = e ? e.reason : null;
         f.properties.event_simulated = e ? e.simulated : false;
+        f.properties.event_id = e ? e.event_id : null;
       }
       return { spans, events, latest, hybrid, maintenance, readiness };
     }
@@ -278,7 +235,8 @@
         + `<dt>Towers</dt><dd class="mono">${esc(p.tower_a)} to ${esc(p.tower_b)}</dd>`
         + `<dt>Voltage</dt><dd>${esc(p.voltage_kv)} kV</dd>`
         + `<dt>Criticality</dt><dd>${esc(p.criticality)} ${p.criticality_simulated ? '<span class="sim">SIMULATED</span>' : ""}</dd>`
-        + `</dl>${p.reason ? `<p>${esc(p.reason)}</p>` : ""}</div>`;
+        + `</dl>${p.reason ? `<p>${esc(p.reason)}</p>` : ""}`
+        + `${p.event_id != null ? `<p><a href="event.html?id=${encodeURIComponent(p.event_id)}">Open the reasoning →</a></p>` : ""}</div>`;
     }
 
     // ---- Map layers ----
@@ -311,6 +269,10 @@
           map.setFeatureState({ source: "spans", id: hovered }, { hover: true });
           map.getCanvas().style.cursor = "pointer";
           hoverPopup.setLngLat(e.lngLat).setHTML(spanPopup(f.properties)).addTo(map);
+        });
+        map.on("click", layer, (e) => {
+          const id = e.features[0].properties.event_id;
+          if (id != null && id !== "null") location.href = `event.html?id=${encodeURIComponent(id)}`;
         });
         map.on("mouseleave", layer, () => {
           if (hovered !== null) map.setFeatureState({ source: "spans", id: hovered }, { hover: false });

@@ -59,6 +59,8 @@ fonts are served from the web image, never from a CDN, so the isolated box looks
 - The request text for the crew is composed from a fixed template and the event's fields; no
   language model writes it.
 - At the bottom: the ledger head that covers the event.
+- Not yet: the action buttons. `POST /events/{id}/action` needs a place to store the action and a
+  ledger kind for it, a contract change agreed with Petri first.
 
 ### 3. Field task (phone, offline)
 

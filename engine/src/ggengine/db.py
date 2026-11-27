@@ -72,6 +72,21 @@ def read_span_zones(conn: psycopg.Connection, zone_m: float) -> list[tuple[str, 
     return [tuple(r) for r in rows]
 
 
+def read_corridors(conn: psycopg.Connection) -> list[tuple[str, str]]:
+    """(span_id, corridor WKT) in EPSG:3067, in span order."""
+    rows = conn.execute("SELECT span_id, ST_AsText(corridor_geom) FROM span ORDER BY span_id").fetchall()
+    return [tuple(r) for r in rows]
+
+
+def write_next_free_pass(conn: psycopg.Connection, rows: list[tuple[str, object, str | None]]) -> None:
+    """Sets each span's next free pass: (span_id, time or None, mission or None)."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            "UPDATE span SET next_free_pass_at = %s, next_free_pass_mission = %s WHERE span_id = %s",
+            [(at, mission, sid) for sid, at, mission in rows],
+        )
+
+
 def replace_observations(
     conn: psycopg.Connection,
     source: str,

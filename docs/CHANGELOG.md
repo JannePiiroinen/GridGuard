@@ -132,6 +132,10 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The map works isolated (Petri's review of #3): MapLibre GL JS is fetched into the web image at
+  build time with pinned SHA-256 checksums (the same on unpkg and jsDelivr), and when CARTO's style
+  does not answer within 3 s the map starts on a plain dark background. Checked in headless Chrome
+  with every host but localhost unresolvable: the map, its controls and the health bar render.
 - `/health` returns `status` and `db` for now, not yet the contract's fields (`mode`, `data_age_h`,
   `ledger_head` and the rest), which need the tables.
 

@@ -66,6 +66,41 @@ and each session writes only under its own.
   patches in 2026 that were green in 2025. The seed events are simulated, the images of their real spans are not
   (`simulated = false` on the image row). 2 new unit tests, 23 in all.
 
+- P-10 done, late Friday evening (Saturday morning's first task, started early): `gg-events` turns each span's newest
+  real observation into an event (`engine/src/ggengine/events.py`, pure and deterministic). A span the layer could
+  not check is `unchecked`; a checked span with a change is `unexplained` until the explainers run; no change, no
+  event. p is the share of the line's checked spans with at least as much changed area in the corridor, the score
+  ln(1/p), the hybrid threshold tau from N * P(S >= tau) <= C_a (exact for one layer, the Gamma tail by bisection for
+  more), the operator's weight added as ln(c / mean c); spans that tie at the threshold all pass. The hybrid queue
+  gets an image first when i / n < q * k (n is the unexplained residuals inside one 5 km image) and a visit
+  otherwise; the maintenance queue and an unchecked span wait for the free look when a future pass is known. Every
+  event carries all three options in `action_costs`; waiting costs the time to the pass in ESA's plan plus the
+  data's delay (24 h, the upper bound of ESA's Fast-24h timeliness), which finishes P-8. Events are written in place
+  by span and layer, only when a field the engine owns differs, and never deleted; an event an explainer has settled
+  is left alone, and a change no longer observed stays and is listed in the run's summary. `gg-layers s2` updates its
+  observations in place too, because events point at them. The parameters per readiness level are in
+  `data/cost_params.json` (estimates inside the team's ranges of 27.11., marked so) and loaded into `cost_params`,
+  which nothing filled before. The Sentinel Hub client now counts its requests and the processing units billed.
+  Measured on the local database (27.11. 20:50 UTC, level `normal`, capacity 3): 131 spans observed, 130 checked,
+  74 events: 3 `unexplained` in the hybrid queue (S-111 1.04 ha, S-042 and S-053 0.80 ha each, tau 3.769), 70 in the
+  maintenance queue, 1 `unchecked` (S-062); recommended: an image 3, the free look 71, known in 79.9 h (the pass on
+  Mon 30.11. 04:45 UTC plus 24 h). A second run at the same time wrote nothing (74 unchanged), and `ledger_verify()`
+  checked 91 links with none bad. The limit, said as it is: p ranks this run's spans against each other, so the
+  hybrid queue holds its capacity by construction; a baseline of earlier summers (P-11, decision P6) would make it a
+  measured false alarm rate. 17 new unit tests, 40 in all.
+- `gg-layers images` for the engine's events: 78 unexplained events (73 of the engine, 5 seed rows), 156 images
+  written, 52-78 x 62-102 pixels of 10 m; 140 Process API requests (the rest came from the cache), 115.2 processing
+  units, 12 minutes. On S-111 the pair shows the changed patches inside the right-of-way.
+- Seen in the browser on Petri's machine (the API from `api/` run with uv against the local database, the pages of
+  `web/` served unchanged): the control room lists the engine's events beside the simulated seed rows (131 spans,
+  81 with a change, 75 unexplained, 2 unchecked), the map colours the spans by state, an event's reasoning opens
+  with its numbers, an unchecked span offers the free look with its delay, and the comparison slider shows the real
+  Sentinel-2 pair. This is the content of Saturday's 13:00 gate on one machine; the Compose stack on both machines
+  is still to do. Janne's test picture of the slider was a simulated seed image (40 x 40 drawn cells of 10 m); a
+  real pair is as coarse, because 10 m is what the free data resolves, and the sharp image is the one that is paid for.
+- Fingrid's second expert (Friday evening, told by Petri): a mapping with ICEYE once a year, possibly partly funded
+  through an EU project, was not ruled out, and the interest was above all in false alarms. Recorded in the Atlas
+  thread; decisions T37, T38 and P6 are drafts.
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.
 - Sentinel-1 per pixel at 10 m (T18): with two orbits kept apart (ascending 160, descending 51) and a

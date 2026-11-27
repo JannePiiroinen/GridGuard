@@ -1,0 +1,39 @@
+{
+  "description": "The decision's parameters per readiness level, loaded into the table cost_params by gg-events. Every value is an estimate for the demo, not measured and not the operator's: the operator sets its own. Prices are inside the ranges the team collected on 27.11.2026 (a tasked high-resolution radar image about 700 to 1600 EUR, a field visit about 300 to 800 EUR); the capacities, the price of a miss and the explainer trust are illustrative.",
+  "levels": {
+    "normal": {
+      "visit_dedicated_eur": 650,
+      "visit_piggyback_eur": 150,
+      "image_eur": 900,
+      "miss_eur": 10000,
+      "explainer_trust": 1.0,
+      "capacity_maintenance": 10,
+      "capacity_hybrid": 3
+    },
+    "disturbance": {
+      "visit_dedicated_eur": 650,
+      "visit_piggyback_eur": 150,
+      "image_eur": 900,
+      "miss_eur": 50000,
+      "explainer_trust": 0.5,
+      "capacity_maintenance": 10,
+      "capacity_hybrid": 8
+    },
+    "exceptional": {
+      "visit_dedicated_eur": 650,
+      "visit_piggyback_eur": 150,
+      "image_eur": 900,
+      "miss_eur": 250000,
+      "explainer_trust": 0.2,
+      "capacity_maintenance": 10,
+      "capacity_hybrid": 20
+    }
+  },
+  "image_delay_h": 48,
+  "visit_delay_h": 24,
+  "free_data_delay_h": 24,
+  "free_data_delay_basis": "Sentinel-1 products are published within 24 hours of sensing (ESA's Fast-24h timeliness); the upper bound is used, most arrive sooner.",
+  "image_settles_share": 0.7,
+  "image_footprint_m": 5000,
+  "image_basis": "One spot-mode radar image covers about 5 km by 5 km; the share of cases an image settles (q of the imagery rule) is an assumption until images are compared with visits."
+}

@@ -83,9 +83,14 @@ def layers_main() -> None:
     s1 = sub.add_parser("s1-fetch", help="Sentinel-1 monthly mosaics for the whole line")
     s1.add_argument("--from-month", default="2022-11")
     s1.add_argument("--to-month", default="2026-10")
+    plans = sub.add_parser("s1-plans", help="each span's next free Sentinel-1 pass from ESA's published plans")
+    plans.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
     args = parser.parse_args()
 
     url = sources.env("DATABASE_URL")
+    if args.cmd == "s1-plans":
+        plans_main(url, args.now)
+        return
     with psycopg.connect(url) as conn:
         zones = [layers.SpanZones.from_wkt_3067(*r) for r in read_span_zones(conn, grid.REFERENCE_OUTER_M)]
     if not zones:
@@ -145,3 +150,54 @@ def np_finite_share(a) -> float:
     import numpy as np
 
     return float(np.isfinite(a).mean()) if a.size else 0.0
+
+
+def plans_main(url: str, now_text: str | None) -> None:
+    """gg-layers s1-plans: each span's next free Sentinel-1 IW pass, written to the span table."""
+    from datetime import datetime, timezone
+
+    import psycopg
+    from shapely import wkt
+
+    from . import plans
+    from .db import read_corridors, write_next_free_pass
+
+    now = datetime.fromisoformat(now_text).replace(tzinfo=timezone.utc) if now_text else datetime.now(timezone.utc)
+    with psycopg.connect(url) as conn:
+        corridors = {sid: wkt.loads(g) for sid, g in read_corridors(conn)}
+    if not corridors:
+        raise SystemExit("no spans in the database; run gg-grid first")
+
+    files = plans.current_files(plans.plan_files(plans.fetch_page()), now)
+    if not files:
+        raise SystemExit("the page lists no Sentinel-1 plan that runs after now")
+    acquisitions = []
+    for f in files:
+        acquisitions += plans.parse_plan(plans.fetch_plan(f, RAW / "s1_plans").read_bytes())
+
+    passes = plans.passes_over(corridors, acquisitions, now)
+    nxt = plans.next_pass(passes, sorted(corridors))
+    with psycopg.connect(url) as conn:
+        write_next_free_pass(conn, [(sid, a.start if a else None, "S1" if a else None) for sid, a in nxt.items()])
+
+    waits_h = [(a.start - now).total_seconds() / 3600 for a in nxt.values() if a]
+    whole_line = [a for a, covered in passes if len(covered) == len(corridors)]
+    gaps_h = [(b.start - a.start).total_seconds() / 3600 for a, b in zip(whole_line, whole_line[1:])]
+    print(json.dumps({
+        "now": now.isoformat(timespec="minutes"),
+        "plan_files": [f.name for f in files],
+        "plans_run_until": min(f.stop for f in files).isoformat(timespec="minutes"),
+        "iw_acquisitions_read": sum(a.mode == "IW" for a in acquisitions),
+        "passes_over_the_line": [
+            {"start": a.start.isoformat(timespec="minutes"), "satellite": a.satellite,
+             "orbit_relative": a.orbit_relative, "spans": len(covered)}
+            for a, covered in passes
+        ],
+        "spans": len(corridors),
+        "spans_with_a_next_pass": len(waits_h),
+        "wait_h_min": round(min(waits_h), 1) if waits_h else None,
+        "wait_h_median": round(statistics.median(waits_h), 1) if waits_h else None,
+        "wait_h_max": round(max(waits_h), 1) if waits_h else None,
+        "whole_line_passes": len(whole_line),
+        "gap_h_median_between_whole_line_passes": round(statistics.median(gaps_h), 1) if gaps_h else None,
+    }, indent=2))

@@ -164,6 +164,45 @@ SELECT pg_temp.check(
     (SELECT criticality_simulated AND NOT simulated FROM span WHERE span_id = 'S-001'),
     'a real span carries a simulated criticality by default');
 
+-- 10. An event's before and after images (decision T36).
+INSERT INTO event (span_id, layer, state, level) VALUES ('S-001', 'terrain', 'unexplained', 'normal');
+CREATE TEMP TABLE img_event AS SELECT max(event_id) AS event_id FROM event;
+INSERT INTO event_image (event_id, kind, role, source, taken_from, taken_to, bounds, width_px, height_px,
+                         png, attribution)
+SELECT event_id, 'true_colour', 'before', 'sentinel-2-l2a:true-colour-summer-median', '2025-06-01', '2025-08-31',
+       ST_MakeEnvelope(399900, 6879900, 400100, 6880500, 3067), 20, 60,
+       '\x89504e470d0a1a0a0000'::bytea, 'Contains modified Copernicus Sentinel data 2026'
+FROM img_event;
+SELECT pg_temp.check(
+    (SELECT png_sha256 = encode(sha256('\x89504e470d0a1a0a0000'::bytea), 'hex') FROM event_image),
+    'the database computes the image hash');
+SELECT pg_temp.expect_error(
+    $$INSERT INTO event_image (event_id, kind, role, source, taken_from, taken_to, bounds, width_px, height_px,
+                               png, attribution)
+      SELECT event_id, 'true_colour', 'after', 's', '2026-06-01', '2026-08-31',
+             ST_MakeEnvelope(0, 0, 1, 1, 3067), 1, 1, '\x47494638'::bytea, 'a' FROM img_event$$,
+    '23514', 'an image that is not a PNG is refused');
+SELECT pg_temp.expect_error(
+    $$INSERT INTO event_image (event_id, kind, role, source, taken_from, taken_to, bounds, width_px, height_px,
+                               png, attribution)
+      SELECT event_id, 'true_colour', 'during', 's', '2026-06-01', '2026-08-31',
+             ST_MakeEnvelope(0, 0, 1, 1, 3067), 1, 1, '\x89504e470d0a1a0a'::bytea, 'a' FROM img_event$$,
+    '23514', 'an image is before or after');
+SELECT pg_temp.expect_error(
+    $$INSERT INTO event_image (event_id, kind, role, source, taken_from, taken_to, bounds, width_px, height_px,
+                               png, attribution)
+      SELECT event_id, 'true_colour', 'after', 's', '2026-08-31', '2026-06-01',
+             ST_MakeEnvelope(0, 0, 1, 1, 3067), 1, 1, '\x89504e470d0a1a0a'::bytea, 'a' FROM img_event$$,
+    '23514', 'an image period does not end before it starts');
+SELECT pg_temp.expect_error(
+    $$INSERT INTO event_image (event_id, kind, role, source, taken_from, taken_to, bounds, width_px, height_px,
+                               png, attribution)
+      SELECT event_id, 'true_colour', 'before', 's', '2025-06-01', '2025-08-31',
+             ST_MakeEnvelope(0, 0, 1, 1, 3067), 1, 1, '\x89504e470d0a1a0a'::bytea, 'a' FROM img_event$$,
+    '23505', 'an event has one before image of each kind');
+DELETE FROM event WHERE event_id = (SELECT event_id FROM img_event);
+SELECT pg_temp.check((SELECT count(*) = 0 FROM event_image), 'an event''s images go with the event');
+
 SELECT pg_temp.check((SELECT first_bad_seq IS NULL FROM ledger_verify()), 'the whole chain verifies at the end');
 
 ROLLBACK;

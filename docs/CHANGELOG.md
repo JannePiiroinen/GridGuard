@@ -44,6 +44,19 @@ and each session writes only under its own.
   engineer's phone view. Written into `product.md`, the Saturday 20:00 gate and P-9; recorded in Atlas as
   the team's decision. Corner reflectors on critical towers to the roadmap (Fingrid: installable, a one-time
   cost).
+- Contract change for T36: the table `event_image` (migration 003) for an event's before and after images:
+  kind (`true_colour`, `radar_vh`), role (`before`, `after`), the period, the footprint, the PNG (signature
+  checked, at most 2 MB) and its SHA-256 computed by the database; deleted with the event, not in the ledger.
+  6 new database tests, 36 in all, pass on `imresamu/postgis:17-3.6`.
+- P-8, first part: `gg-layers s1-plans` reads ESA's published Sentinel-1 acquisition plans (KML, the page from
+  `GG_S1_PLANS_PAGE`). Per satellite it takes the newest file issued by now, keeps only IW acquisitions and counts
+  one for a span only when its footprint, shrunk by 2 km, covers the span's whole corridor, because the KML gives a
+  long datatake as a few corners. It writes `span.next_free_pass_at` and `next_free_pass_mission`. Measured on
+  27.11. at 19:25 UTC from the plans of Sentinel-1C (issued 26.11.) and 1D (issued 27.11.), 2161 IW
+  acquisitions: no planned pass touches the line before Mon 30.11. 04:45 UTC (1D, relative orbit 51), which covers
+  all 131 spans, so the free wait is 57.3 h for every span. 9 passes over the line until 17.12., 8 of them over
+  the whole line (median gap 23.9 h, longest about 4.5 days, 2.-7.12. and 7.-12.12.). One pass (30.11. 15:55, orbit 58)
+  covers the line without the margin but only 57 spans with it, as designed. 4 new unit tests, 21 in all.
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.
@@ -158,6 +171,12 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The look follows Fingrid's public visual language (read from fingrid.fi's stylesheet): light, white
+  panels on `#F3F6F8`, slate text `#3D5560`, Fingrid red `#D4121E` for unexplained change, teal
+  `#009996` for explained, 10 px corners, Inter (served from the web image). GridGuard keeps its own
+  name and mark; no Fingrid logo or name is used. Checked over CDP: the operator view (131 spans,
+  fonts loaded), the reasoning view and the phone walk-through (online, offline reload, sync) all
+  render in the new look.
 - Contract change for the control room's actions (asked by Petri in the thread, 27.11. evening):
   `db/migrations/004_action.sql` adds `action` (event, action, who, when, why, readiness level,
   simulated), append-only, chained in the ledger as a fifth kind; `architecture.md` adds the table,

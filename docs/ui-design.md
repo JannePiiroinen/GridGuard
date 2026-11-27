@@ -8,27 +8,31 @@ the difference is listed at the end.
 
 ## Look
 
-Dark first: the operator works in a control room and the field crew in a forest at night.
+Light, in the spirit of Fingrid's own public visual language (read from fingrid.fi's stylesheet on
+27.11.2026), so the grid operator's people recognise it as a tool of their own world: white panels
+on a pale blue-grey ground, slate text, Fingrid red for the one thing that asks for action, teal as
+the second colour, 10 px corners and Inter. GridGuard keeps its own name and mark: no Fingrid logo
+or name is used as the product's brand, since that would read as made or endorsed by Fingrid.
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#0E151B` | Page ground |
-| `--bar` | `#0A1015` | Top bar |
-| `--panel` | `#16212A` | Side panel, cards, popups |
-| `--panel-2` | `#24313D` | Chips, bars inside panels |
-| `--line` | `#26343F` | Borders and dividers |
-| `--text` | `#E6ECEF` | Text |
-| `--muted` | `#9AA8B3` | Labels, secondary text (passes 4.5:1 on `--panel`) |
-| `--unexplained` | `#F08A4B` | Unexplained change: the one thing that asks for action |
-| `--explained` | `#6E9BE0` | Explained change |
-| `--unchecked` | `#B39BE0` | Unchecked: the check could not run (dashed line) |
-| `--none` | `#6F7C77` | No event on the span |
-| `--ok` | `#5FC08A` | Online, synced |
-| `--sim` | `#F8B892` | The simulated marking (dashed outline) |
+| `--bg` | `#F3F6F8` | Page ground |
+| `--bar`, `--panel` | `#FFFFFF` | Top bar, side panel, cards, popups |
+| `--panel-2` | `#EAEEF1` | Chips, bars inside panels |
+| `--line` | `#D5DDE3` | Borders and dividers |
+| `--text` | `#3D5560` | Text; the span line on the map |
+| `--muted` | `#5D717B` | Labels, secondary text (4.5:1 on the ground) |
+| `--unexplained` | `#D4121E` | Unexplained change: the one thing that asks for action |
+| `--explained` | `#009996` | Explained change on the map; `#007A78` where teal is text |
+| `--unchecked` | `#5D717B` | Unchecked: the check could not run (dashed line) |
+| `--none` | `#AEBAC2` | No event on the span |
+| `--ok` | `#1E8A4C` | Online, synced |
+| `--sim` | `#B0101A` | The simulated marking (dashed outline) |
 
-Orange and blue differ in lightness as well as hue, and unchecked is dashed, so the states read
-without colour too. Type: IBM Plex Sans for text, IBM Plex Mono for ids, numbers and hashes. The
-fonts are served from the web image, never from a CDN, so the isolated box looks the same.
+Red and teal differ in lightness as well as hue, and unchecked is dashed, so the states read without
+colour too. Type: Inter (SIL OFL), bold headings, tabular figures for ids and numbers. The fonts are
+served from the web image, never from a CDN or Fingrid's site, so the isolated box looks the same.
+The base map is CARTO's light Positron style; isolated, a plain pale ground.
 
 ## Views
 

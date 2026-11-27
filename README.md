@@ -152,6 +152,10 @@ layers.
   evening 27.11.) writes code and documents with both coders (Petri's side from commit 1, Janne's from
   the Docker Compose skeleton on); every commit made with it carries a `Co-Authored-By` line. No
   language model is in GridGuard's decision path.
+- The code channel under `.claude/`: a small client the team wrote during the event (Friday evening
+  27.11.) that carries short status lines between the two coders' Claude Code sessions through the
+  team's own workspace service, so neither session edits what the other is working on. It is a tool of
+  the build, not a part of GridGuard; its address and keys are on each machine, not in the repository.
 
 ## Team
 

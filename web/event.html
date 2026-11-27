@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Event · GridGuard</title>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="common.css">
+  <style>
+    body { height: auto; min-height: 100vh; }
+    .crumbs { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    .crumbs a { color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+    .crumbs a:hover { color: var(--explained); }
+
+    .page { max-width: 1320px; width: 100%; margin: 0 auto; padding: 24px 20px 40px; display: flex;
+      flex-direction: column; gap: 20px; }
+    .title { display: flex; flex-direction: column; gap: 6px; }
+    .title-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    .state { font-size: 12px; font-weight: 600; letter-spacing: 0.4px; padding: 3px 8px; border-radius: 4px; }
+    .state.unexplained { background: var(--unexplained); color: var(--bg); }
+    .state.explained { background: var(--explained); color: var(--bg); }
+    .state.unchecked { background: transparent; color: var(--unchecked); border: 1px dashed var(--unchecked); }
+    h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.2px; }
+
+    .row { display: flex; flex-wrap: wrap; gap: 20px; }
+    .box { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 12px; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+    .box.wide { flex: 2 1 520px; }
+    h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+
+    #mini { height: 320px; border-radius: 8px; overflow: hidden; }
+    .key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+    .key span { display: inline-flex; align-items: center; gap: 6px; }
+    .sw { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .fact { padding: 10px 12px; border-radius: 8px; background: var(--bg); }
+    .fact .label { font-size: 12px; color: var(--muted); }
+    .fact .value { font-family: var(--mono); font-weight: 500; font-size: 19px; }
+    .fact.hot { background: #2A1D16; border: 1px solid #6B4430; }
+    .fact.hot .label, .fact.hot .value { color: var(--sim); }
+    .note { margin: 0; font-size: 12px; color: var(--muted); }
+
+    .why { display: flex; flex-direction: column; gap: 12px; }
+    .why-item { display: flex; gap: 10px; align-items: flex-start; }
+    .why-item svg { flex-shrink: 0; margin-top: 2px; }
+    .why-item .sub { font-size: 13px; color: var(--muted); }
+
+    .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .option { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+      display: flex; flex-direction: column; gap: 4px; }
+    .option.recommended { border: 2px solid var(--unexplained); background: #2A1D16; }
+    .option .price { font-family: var(--mono); font-weight: 500; font-size: 20px; }
+    .option .sub { font-size: 12px; color: var(--muted); }
+    .rec { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: var(--sim); text-transform: uppercase; }
+
+    .request { margin: 0; font-size: 16px; line-height: 1.55; }
+    .request-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted);
+      border-top: 1px solid var(--line); padding-top: 10px; }
+
+    .reports { display: flex; flex-direction: column; gap: 10px; }
+    .report { padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 4px; }
+    .report .sub { font-size: 12px; color: var(--muted); }
+    .result-confirmed { color: var(--unexplained); }
+    .result-rejected { color: var(--explained); }
+    .result-no_access { color: var(--muted); }
+
+    .ledger { margin: 0; font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); word-break: break-all; }
+    .error { padding: 40px 20px; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2 L25 7 V14 C25 20 20 24.5 14 26 C8 24.5 3 20 3 14 V7 Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 17 L12 11 L16 15 L20 9" fill="none" stroke="#F08A4B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      GridGuard
+    </div>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="./"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Morning list</a>
+      <span class="muted">/</span>
+      <span id="crumb">Event</span>
+    </nav>
+    <div class="spacer"></div>
+    <span class="sim-badge" id="sim-badge" hidden title="This event or rows on it are simulated">SIMULATED</span>
+  </header>
+
+  <div class="page" id="page" hidden>
+    <div class="title">
+      <div class="title-meta"><span class="state" id="state"></span><span id="detected"></span></div>
+      <h1 id="headline"></h1>
+    </div>
+
+    <div class="row">
+      <section class="box">
+        <h2>Where</h2>
+        <div id="mini" role="img" aria-label="The span with its corridor, reference strip, the observed change and the explainers near it"></div>
+        <div class="key">
+          <span><i class="sw" style="background:#E6ECEF"></i>Span</span>
+          <span><i class="sw" style="background:rgba(230,236,239,0.18);border:1px solid #E6ECEF"></i>Corridor</span>
+          <span><i class="sw" style="background:rgba(110,155,224,0.14);border:1px dashed #6E9BE0"></i>Reference strip</span>
+          <span><i class="sw" style="background:rgba(240,138,75,0.55);border:1px solid #F08A4B"></i>Observed change</span>
+          <span><i class="sw" style="border:2px dashed #5FC08A"></i>Explainer</span>
+        </div>
+      </section>
+
+      <section class="box wide">
+        <h2>What was measured</h2>
+        <div class="facts" id="facts"></div>
+        <p class="note" id="measure-note"></p>
+      </section>
+    </div>
+
+    <div class="row">
+      <section class="box">
+        <h2 id="why-title">Why it is in this state</h2>
+        <div class="why" id="why"></div>
+      </section>
+
+      <section class="box wide">
+        <h2>Options</h2>
+        <div class="options" id="options"></div>
+        <p class="note" id="options-note"></p>
+      </section>
+    </div>
+
+    <div class="row">
+      <section class="box wide">
+        <h2>Request for the field crew</h2>
+        <p class="request" id="request"></p>
+        <div class="request-meta" id="request-meta"></div>
+        <p class="note">Composed from a fixed template and the event's fields; no language model writes it.</p>
+      </section>
+
+      <section class="box">
+        <h2>Field reports</h2>
+        <div class="reports" id="reports"></div>
+      </section>
+    </div>
+
+    <p class="ledger" id="ledger"></p>
+  </div>
+  <div class="error" id="error" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="vendor/maplibre-gl.js"></script>
+  <script>
+    const API_URL = (window.GRIDGUARD_CONFIG && window.GRIDGUARD_CONFIG.apiUrl) || "http://localhost:8000";
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const fmtHours = (h) => (h == null ? "–" : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`);
+    const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–");
+    const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
+    const fmtEur = (eur) => (eur == null ? "–" : eur === 0 ? "free" : `${Math.round(eur)} €`);
+    const words = (s) => String(s ?? "").replaceAll("_", " ");
+    const sim = (flag) => (flag ? ' <span class="sim">SIMULATED</span>' : "");
+
+    function sourceName(source) {
+      const s = String(source || "");
+      if (s.startsWith("sentinel-2") || s.startsWith("sentinel2")) return { name: "Sentinel-2 summer moisture index (NDMI)", unit: "NDMI", mission: "Sentinel-2" };
+      if (s.startsWith("sentinel-1") || s.startsWith("sentinel1")) return { name: "Sentinel-1 monthly mosaic (VH)", unit: "dB", mission: "Sentinel-1" };
+      return { name: s, unit: "", mission: s };
+    }
+
+    const ICON = {
+      bad: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#2A1D16" stroke="#F08A4B"/><path d="M6.5 6.5 L13.5 13.5 M13.5 6.5 L6.5 13.5" stroke="#F08A4B" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      good: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#15291F" stroke="#5FC08A"/><path d="M6 10.5 L8.8 13 L14 7.5" fill="none" stroke="#5FC08A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      blind: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#221E33" stroke="#B39BE0" stroke-dasharray="3 2"/><path d="M6 10 H14" stroke="#B39BE0" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      info: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#1B2731" stroke="#9AA8B3"/><path d="M10 9 V14 M10 6 V6.5" stroke="#9AA8B3" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    };
+    const REJECTION = {
+      wider_than_declared: "The change reaches beyond the declared area",
+      before_declaration: "The change began before the declaration was filed",
+      different_kind: "The change is of another kind than declared",
+    };
+    const ACTIONS = [
+      ["wait_free", "Wait for the free look", "No cost; the next free satellite pass checks it again"],
+      ["image", "Order an image", "Paid satellite image of the span"],
+      ["visit", "Send a crew", "A field visit to the span"],
+    ];
+
+    function render(d) {
+      const e = d.event, s = d.span, o = d.observation;
+      const src = sourceName(o && o.source);
+      document.title = `${e.span_id} · GridGuard`;
+      $("crumb").innerHTML = `Event <span class="mono">#${esc(e.event_id)}</span> · Span <span class="mono">${esc(e.span_id)}</span>`;
+      $("sim-badge").hidden = !(e.simulated || (o && o.simulated) || d.explainers.some((x) => x.simulated));
+
+      $("state").className = `state ${e.state}`;
+      $("state").textContent = `${e.state.toUpperCase()}${e.state === "unchecked" ? "" : " CHANGE"}`;
+      $("detected").innerHTML = `${o ? `Observed ${fmtDate(o.t_start)} to ${fmtDate(o.t_end)} · ${esc(src.name)}` : "No observation"}${sim(e.simulated)}`;
+      const ha = o && o.area_m2 != null ? `${(o.area_m2 / 10000).toFixed(2)} ha` : "A";
+      $("headline").textContent = e.state === "unchecked"
+        ? `Span ${e.span_id}, between towers ${s.tower_a} and ${s.tower_b}, could not be checked`
+        : `${ha} change on span ${e.span_id}, between towers ${s.tower_a} and ${s.tower_b}`;
+
+      // What was measured
+      const facts = [
+        ["Changed area", o && o.area_m2 != null ? `${(o.area_m2 / 10000).toFixed(2)} ha` : "–"],
+        [`Change vs. reference (${src.unit || "value"})`, o && o.magnitude != null ? (o.magnitude > 0 ? "+" : "") + o.magnitude.toFixed(2) : "–", true],
+        ["Data age", fmtHours(e.data_age_h)],
+        ["p (peacetime)", e.p != null ? e.p.toPrecision(2) : "–"],
+        ["Score", e.score != null ? e.score.toFixed(2) : "–"],
+        ["Readiness level", e.level],
+        ["Criticality", `${s.criticality}`],
+        ["Voltage", `${s.voltage_kv} kV`],
+      ];
+      $("facts").innerHTML = facts.map(([label, value, hot]) =>
+        `<div class="fact${hot ? " hot" : ""}"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join("");
+      $("measure-note").innerHTML = (e.state === "unchecked" ? "<b>These values were measured under conditions that disturb the check, so they are not counted as a change.</b> " : "")
+        + `The change is measured in the span's corridor against its own reference strip beside it, so a change of the whole area cancels out. Criticality is the operator's weight${sim(s.criticality_simulated)}.`;
+
+      // Why
+      const why = [];
+      const considered = d.explainers;
+      for (const x of considered) {
+        const when = `${esc(words(x.kind))} · valid ${fmtDate(x.valid_from)} to ${fmtDate(x.valid_to)} · <span class="mono">${esc(x.source)}</span>${sim(x.simulated)}`;
+        if (x.role === "explains") why.push([ICON.good, `Explained by a ${esc(words(x.kind))}`, when]);
+        else if (x.role === "disturbs") why.push([ICON.blind, `${esc(words(x.kind)).replace(/^./, (c) => c.toUpperCase())} disturbs the measurement`, `${when}. A disturbed check is unchecked, never explained.`]);
+        else if (x.role === "rejected") {
+          why.push([ICON.bad, `The ${esc(words(x.kind))} does not explain it`, when]);
+          for (const r of e.explanation_rejected) why.push([ICON.bad, esc(REJECTION[r] || words(r)), "An explainer does not vouch for itself."]);
+        } else why.push([ICON.info, `Nearby: ${esc(words(x.kind))}`, when]);
+      }
+      if (e.state === "unexplained" && !considered.some((x) => x.role === "rejected"))
+        why.push([ICON.bad, "No explainer covers the change", "No register entry or planned work in the database touches the change or the corridor."]);
+      if (e.state === "unchecked" && !considered.some((x) => x.role === "disturbs"))
+        why.push([ICON.blind, "The check could not run", "Missing, too old or disturbed data is unchecked, never explained."]);
+      $("why-title").textContent = e.state === "explained" ? "Why it is explained" : e.state === "unchecked" ? "Why it is unchecked" : "Why it is still in the queue";
+      $("why").innerHTML = why.map(([icon, title, sub]) =>
+        `<div class="why-item">${icon}<div><b>${title}</b><div class="sub">${sub}</div></div></div>`).join("");
+
+      // Options
+      const costs = e.action_costs || {};
+      $("options").hidden = !e.recommended_action;
+      $("options").innerHTML = ACTIONS.map(([key, label, sub]) => {
+        const c = costs[key];
+        const recommended = e.recommended_action === key;
+        const delay = c && c.delay_h != null ? `known in ${fmtHours(c.delay_h)}` : "";
+        return `<div class="option${recommended ? " recommended" : ""}">
+          ${recommended ? '<span class="rec">Recommended</span>' : ""}
+          <b>${label}</b><span class="price">${c ? fmtEur(c.eur) : "–"}</span>
+          <span class="sub">${delay}${delay ? " · " : ""}${sub}</span></div>`;
+      }).join("");
+      const freeLook = s.next_free_pass_at ? `Next free look: ${esc(s.next_free_pass_mission)} ${fmtTime(s.next_free_pass_at)}.` :
+        e.wait_free_until ? `Waiting for the free look until ${fmtTime(e.wait_free_until)}.` : "";
+      $("options-note").innerHTML = e.recommended_action
+        ? `${freeLook} Prices are estimates until the operator gives its own${sim(e.simulated)}. A person decides.`
+        : e.state === "unchecked" ? "No action is recommended yet: the span stays unchecked until the next free look can see it. A person may still send a crew."
+        : "No action is needed: the change is explained.";
+
+      // Request text: a fixed template filled from the event
+      const area = o && o.area_m2 != null ? `about ${(o.area_m2 / 10000).toFixed(2)} ha` : "a change";
+      const disturbance = d.explainers.find((x) => x.role === "disturbs");
+      const cause = e.state === "explained" ? "It is explained by the registers; no visit is requested."
+        : e.explanation_rejected.length ? `A declaration exists but does not cover it: ${e.explanation_rejected.map((r) => (REJECTION[r] || words(r)).toLowerCase()).join("; ")}.`
+        : "No declaration, permit, field parcel or planned work covers it.";
+      $("request").textContent = e.state === "unchecked"
+        ? `The ${src.mission} check of span ${e.span_id}, between towers ${s.tower_a} and ${s.tower_b}, could not be trusted`
+          + (disturbance ? ` (${words(disturbance.kind)} at the time)` : "")
+          + `. The span has not been seen. If a crew is sent, check the whole span for felling, earthworks, a new road or a structure.`
+        : `${src.mission} shows ${area} of changed ground on span ${e.span_id}, between towers ${s.tower_a} and ${s.tower_b}. ${cause} `
+          + (e.state === "unexplained" ? `Check for felling, earthworks, a new road or a structure, and photograph the tower bases.` : "");
+      $("request-meta").innerHTML = [
+        s.walk_min_from_road != null ? `Walk from the road: ${Math.round(s.walk_min_from_road)} min` : null,
+        s.wet_ground ? "Wet ground or bog" : null,
+        s.water_share ? `Water ${(s.water_share * 100).toFixed(0)}% of the corridor` : null,
+        `Primary location: tower number`,
+      ].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
+
+      // Field reports
+      const RESULT = { confirmed: "Change confirmed", rejected: "No change found", no_access: "Could not access" };
+      $("reports").innerHTML = d.field_reports.length ? d.field_reports.map((r) => {
+        const q = r.position_quality || {};
+        const pos = [words(r.position_source), q.accuracy_m != null ? `±${q.accuracy_m} m` : null, q.osnma ? `OSNMA ${q.osnma}` : null].filter(Boolean).join(" · ");
+        return `<div class="report"><b class="result-${esc(r.result)}">${esc(RESULT[r.result] || r.result)}${sim(r.simulated)}</b>
+          ${r.note ? `<span>${esc(r.note)}</span>` : ""}
+          <span class="sub">Tower <span class="mono">${esc(r.tower_id || "–")}</span> · ${esc(pos)}</span>
+          <span class="sub">Reported ${fmtTime(r.reported_at)} · received ${fmtTime(r.received_at)}</span></div>`;
+      }).join("") + (d.field_reports.length > 1 ? '<p class="note">Every answer is kept; a person decides.</p>' : "")
+        : '<p class="note">No field report yet.</p>';
+
+      $("ledger").innerHTML = d.ledger
+        ? `Ledger #${esc(d.ledger.seq)} · ${fmtTime(d.ledger.created_at)} · sha256 ${esc(d.ledger.hash)}`
+        : "Not in the ledger.";
+
+      $("page").hidden = false;
+      drawMini(d);
+    }
+
+    // ---- The small map: span, corridor, reference strip, change, explainers ----
+    const BASEMAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+    const OFFLINE_STYLE = { version: 8, sources: {},
+      layers: [{ id: "background", type: "background", paint: { "background-color": "#1A2622" } }] };
+
+    async function chooseStyle() {
+      try {
+        const res = await fetch(BASEMAP_STYLE, { signal: AbortSignal.timeout(3000) });
+        if (res.ok) return BASEMAP_STYLE;
+      } catch {}
+      return OFFLINE_STYLE;
+    }
+
+    async function drawMini(d) {
+      const map = new maplibregl.Map({ container: "mini", style: await chooseStyle(), attributionControl: { compact: true } });
+      window.gridguardMini = map;
+      map.on("load", () => {
+        const fc = (geoms) => ({ type: "FeatureCollection", features: geoms.filter(Boolean).map((g) => ({ type: "Feature", geometry: g, properties: {} })) });
+        map.addSource("reference", { type: "geojson", data: fc([d.span.reference]) });
+        map.addSource("corridor", { type: "geojson", data: fc([d.span.corridor]) });
+        map.addSource("explainers", { type: "geojson", data: fc(d.explainers.map((x) => x.geom)) });
+        map.addSource("change", { type: "geojson", data: fc([d.observation && d.observation.geom]) });
+        map.addSource("span", { type: "geojson", data: fc([d.span.geom]) });
+        map.addLayer({ id: "reference", type: "fill", source: "reference", paint: { "fill-color": "#6E9BE0", "fill-opacity": 0.14 } });
+        map.addLayer({ id: "reference-line", type: "line", source: "reference", paint: { "line-color": "#6E9BE0", "line-width": 1, "line-dasharray": [3, 2] } });
+        map.addLayer({ id: "corridor", type: "fill", source: "corridor", paint: { "fill-color": "#E6ECEF", "fill-opacity": 0.12 } });
+        map.addLayer({ id: "corridor-line", type: "line", source: "corridor", paint: { "line-color": "#E6ECEF", "line-width": 1 } });
+        map.addLayer({ id: "change", type: "fill", source: "change", paint: { "fill-color": "#F08A4B", "fill-opacity": 0.55 } });
+        map.addLayer({ id: "change-line", type: "line", source: "change", paint: { "line-color": "#F08A4B", "line-width": 2 } });
+        map.addLayer({ id: "explainers", type: "line", source: "explainers", paint: { "line-color": "#5FC08A", "line-width": 2, "line-dasharray": [2, 1.5] } });
+        map.addLayer({ id: "span", type: "line", source: "span", paint: { "line-color": "#E6ECEF", "line-width": 3 } });
+        const b = new maplibregl.LngLatBounds();
+        const walk = (c) => (typeof c[0] === "number" ? b.extend(c) : c.forEach(walk));
+        for (const g of [d.span.corridor, d.span.geom, d.observation && d.observation.geom]) if (g) walk(g.coordinates);
+        map.fitBounds(b, { padding: 30, duration: 0 });
+      });
+    }
+
+    const id = new URLSearchParams(location.search).get("id");
+    (async () => {
+      try {
+        if (!id || !/^\d+$/.test(id)) throw new Error("No event id in the address.");
+        const res = await fetch(`${API_URL}/events/${id}`, { signal: AbortSignal.timeout(10000) });
+        if (res.status === 404) throw new Error(`There is no event ${id}.`);
+        if (!res.ok) throw new Error(`The service answered ${res.status}.`);
+        render(await res.json());
+      } catch (err) {
+        $("error").textContent = err.message || "The event could not be loaded.";
+        $("error").hidden = false;
+      }
+    })();
+  </script>
+</body>
+</html>

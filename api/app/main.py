@@ -191,6 +191,91 @@ def queue_hybrid() -> list[dict]:
     return queue_list("hybrid")
 
 
+def geojson(column: str) -> str:
+    return f"ST_AsGeoJSON(ST_Transform({column}, 4326), 6)::json"
+
+
+@app.get("/events/{event_id}")
+def event_detail(event_id: int) -> dict:
+    """The reasoning: the measurement, the explainers considered and why one was rejected, p, score,
+    data age, the options with their prices and delays, the field reports and the ledger link."""
+    rows = query(EVENT_SQL + " WHERE e.event_id = %(id)s", {"id": event_id})
+    if not rows:
+        raise HTTPException(status_code=404, detail="no such event")
+    event = event_json(rows[0])
+
+    span = query(
+        f"""
+        SELECT span_id, line_id, tower_a, tower_b, voltage_kv, criticality, criticality_simulated,
+               water_share, wet_ground, radar_visible, walk_min_from_road, visit_cost_eur,
+               next_free_pass_at, next_free_pass_mission, simulated,
+               {geojson('geom')} AS geom, {geojson('corridor_geom')} AS corridor,
+               {geojson('reference_geom')} AS reference
+        FROM span WHERE span_id = %(span)s
+        """,
+        {"span": event["span_id"]},
+    )[0]
+
+    observation = None
+    if event["obs_id"] is not None:
+        obs = query(
+            f"""
+            SELECT obs_id, layer, source, t_start, t_end, magnitude, area_m2, simulated,
+                   {geojson('geom')} AS geom
+            FROM observation WHERE obs_id = %(obs)s
+            """,
+            {"obs": event["obs_id"]},
+        )
+        observation = {k: json_value(v) for k, v in obs[0].items()} if obs else None
+
+    # Every explainer that touches the span's corridor or the observed change, so the reasoning shows
+    # what was considered, not only what won.
+    explainers = query(
+        f"""
+        SELECT x.exp_id, x.kind, x.source, x.valid_from, x.valid_to, x.simulated,
+               {geojson('x.geom')} AS geom,
+               CASE WHEN x.exp_id = %(exp)s AND %(state)s = 'explained' THEN 'explains'
+                    WHEN x.exp_id = %(exp)s AND %(state)s = 'unchecked' THEN 'disturbs'
+                    WHEN x.exp_id = %(exp)s THEN 'rejected'
+                    ELSE 'nearby' END AS role
+        FROM explainer x, span s
+        LEFT JOIN observation o ON o.obs_id = %(obs)s
+        WHERE s.span_id = %(span)s
+          AND (x.exp_id = %(exp)s
+               OR ST_Intersects(x.geom, coalesce(s.corridor_geom, ST_Buffer(s.geom, 30)))
+               OR (o.geom IS NOT NULL AND ST_DWithin(x.geom, o.geom, 10)))
+        ORDER BY (x.exp_id = %(exp)s) DESC NULLS LAST, x.valid_from DESC NULLS LAST
+        """,
+        {"exp": event["exp_id"], "state": event["state"], "obs": event["obs_id"], "span": event["span_id"]},
+    )
+
+    reports = query(
+        """
+        SELECT report_id, client_id, tower_id, result, note, position_source, position_quality,
+               reported_at, received_at, simulated
+        FROM field_report WHERE event_id = %(id)s ORDER BY reported_at
+        """,
+        {"id": event_id},
+    )
+
+    link = query(
+        """
+        SELECT seq, hash, created_at FROM ledger
+        WHERE kind = 'event' AND ref_id = %(ref)s ORDER BY seq DESC LIMIT 1
+        """,
+        {"ref": str(event_id)},
+    )
+
+    return {
+        "event": event,
+        "span": {k: json_value(v) for k, v in span.items()},
+        "observation": observation,
+        "explainers": [{k: json_value(v) for k, v in x.items()} for x in explainers],
+        "field_reports": [{k: json_value(v) for k, v in r.items()} for r in reports],
+        "ledger": {k: json_value(v) for k, v in link[0].items()} if link else None,
+    }
+
+
 @app.get("/readiness")
 def readiness() -> dict:
     """The current readiness level, who set it, when and why; normal when no one has set one."""

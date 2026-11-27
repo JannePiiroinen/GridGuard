@@ -37,6 +37,13 @@ and each session writes only under its own.
   night's 25.0 ha with its own corridor definition; about 4 minutes. Sentinel-1 IW monthly mosaics, VV and VH in
   dB, for the whole line (186 x 2171 pixels): 47 months 11/2022-9/2026 complete, 10/2026 not yet published;
   126 MB, about 1.5 minutes. 17 unit tests.
+- T36 after the team's talk with Fingrid's representative: the core method for the whole transmission grid
+  (scan everything when free data arrives, detect against each pixel's own normal, screen with the registers
+  and the operator's work list, investigate only the unexplained residual at critical sites), and the hands-on
+  demo for three users: the engine, the control room view with the before and after images, the field
+  engineer's phone view. Written into `product.md`, the Saturday 20:00 gate and P-9; recorded in Atlas as
+  the team's decision. Corner reflectors on critical towers to the roadmap (Fingrid: installable, a one-time
+  cost).
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.

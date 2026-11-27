@@ -8,7 +8,11 @@ boundary T14). Nothing here is locked before the team's approval.
 ## For whom
 
 - **The inspection planner at the transmission system operator** (Fingrid), who decides where a field
-  crew goes tomorrow. This is the user the demo is built for, at every readiness level.
+  crew goes tomorrow. This is the user the demo is built for, at every readiness level. Before ordering
+  an image or a visit, the planner looks at the reported change in the control room view: the before
+  and after images side by side, compared by dragging a line across them (decision T36).
+- **The field maintenance engineer,** who gets the task on the phone: only the place, the tower and
+  what to check, and a confirmation that works without a network (decision T36).
 - **When the readiness level rises, the operator's control centre and preparedness manager,** who set
   the level and need to know which parts of the line have been seen and which have not.
 - **Authorities** (for example the security of supply organisations, and in exceptional conditions
@@ -19,6 +23,13 @@ boundary T14). Nothing here is locked before the team's approval.
 **One sentence:** every morning the inspection planner gets a short list of line sections that no
 one can explain, with the price of every visit; when the readiness level rises, the same list from
 the same program becomes the grid's protection.
+
+**The core method (decision T36):** the whole transmission grid, about 15,000 km, is scanned whenever
+free satellite data arrives; an anomaly is a change against each pixel's own normal for the season and
+the ground state; it is screened by open registers, declarations and the operator's own work list; only
+the unexplained residual at critical sites is investigated, with an image, a drone or a visit. The demo
+line is one section of that grid. The hands-on demo shows all three users: the engine, the control room
+view and the field engineer's phone view.
 
 **Dual use (decision T11):** peacetime maintenance pays for the system, and the crisis capability runs
 in the same program that is used every day. A capability that is not in daily use does not work in a
@@ -119,7 +130,8 @@ awarded a prize"), decision T14. It is checked with the mentors on Friday evenin
   one reason in the fault ranking, decision T24), InSAR, EGMS, NISAR, IRIS², a language model, real OT
   or substation data, learned scoring, super-resolution (decision T28: tested against MML's
   orthophotos, no closer to the ground than interpolation), a real public report form. EGMS, IRIS²,
-  Sentinel-1 coherence as a winter layer and drones as a funnel rung (decision T27) are the roadmap.
+  Sentinel-1 coherence as a winter layer, drones as a funnel rung (decision T27) and corner reflectors on
+  critical towers as a one-time cost (decision T36) are the roadmap.
 - **Never shows simulated data as measured.** The signal and grid layers are simulated and marked, and
   so is Galileo wherever the device cannot give it.
 

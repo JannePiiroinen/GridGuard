@@ -12,7 +12,7 @@ Times are Helsinki time. Petri confirmed on 26.11.2026 that code starts Fri 17:0
 | Fri 27.11. 18:00 | The data model is fixed and in `db/`; Compose starts on both machines | either machine cannot start the database |
 | Fri 27.11. 22:00 | The map shows the demo section's lines and spans; the Sentinel-2 summer change and the Sentinel-1 monthly mosaics are fetched (T17, P3) | there is no data from the demo area |
 | Sat 28.11. 13:00 | **The first full chain on real data:** a span's change becomes an event with a state on the map. Only after it passes: the crisis moment on the isolated machine and the Galileo OSNMA check on a recording (T31), then the 10 m two-orbit radar layer if time is left (P3) | the chain breaks anywhere |
-| Sat 28.11. 20:00 | **The demo path is complete;** screen-capture clips to Timo and Sami | a step of the demo path is missing |
+| Sat 28.11. 20:00 | **The demo path is complete,** and the hands-on demo shows all three users (decision T36): the engine's events, the control room view with the before and after images, the field engineer's phone view; screen-capture clips to Timo and Sami | a step of the demo path is missing, or one of the three users cannot be tried |
 | Sun 29.11. 10:00 | The numbers to the pitch side (T32): the explanation rate as two numbers (all open data, and without the grid company's own project), detection share against confirmed harvests as a range with its sample size, false alarms per 100 km per month, the cost calculator's result, each from the weekend's code | a number has no measured run behind it |
 | Sun 29.11. 12:00 | **Code freeze** | |
 | Sun 29.11. 14:00 | Submission to Taikai and CASSINI's form | |

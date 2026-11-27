@@ -39,6 +39,7 @@ timeline does not carry. [`BUILD_INFO.json`](BUILD_INFO.json) tells the **state*
 | P-6 | A real Galileo OSNMA check on a recorded Galileo stream with an open library (OSNMAlib, or the Finnish Geospatial Research Institute's FGI-OSNMA) against the official test vectors: a genuine page authenticates, a modified one is refused; shown as a recording, beside the tower number as the field confirmation's primary location. | Decision T31. Only after Saturday's 13:00 gate; about 3-4 h. The library's licence and a public recording checked first. |
 | P-7 | Explainer consistency: the change beyond the declared area, before the declaration, or of another kind than declared leaves the residual unexplained with the reason; tests; measured on the demo line. | Decision P4. Saturday afternoon with the explainers; about 2-3 h. |
 | P-8 | The next free look per span from ESA's published Sentinel-1 acquisition plans (KML), and "wait for the free look" in the cost rule with the delay it costs; tests. | Decision P5. Saturday morning; about 3-5 h. The KML files fetched on Friday evening. |
+| P-9 | The before and after images for every unexplained event: Sentinel-2 summer true colour of the same area, stored in the database so the control room view shows them without a network. | Decision T36. Saturday afternoon; about 1-2 h. The shape is proposed to Janne in the Atlas thread (a contract change). |
 
 ## Janne
 

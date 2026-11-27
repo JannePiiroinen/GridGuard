@@ -5,6 +5,24 @@ elsewhere. Only lessons whose price was actually paid in this entry. A lesson th
 permanent rule moves into `CLAUDE.md`; the rules carried over from the earlier hackathons are already
 there.
 
+## A status written from memory missed what the partner had already delivered (27.11.2026)
+
+The evening's Atlas timeline and both status documents still listed Janne's machine details and his
+Copernicus account as awaited, although he had acknowledged both in the thread at noon; the workspace's
+own notes (`huomiot`, `odotus-kuitattu`) said so. Corrected in timeline version 10 within the hour.
+**Rule:** before rewriting the timeline or a status document, read `atlas_get_workspace` and act on its
+`huomiot` and decision records first; never carry a wait forward from memory.
+
+## A squash-merged base turns a stacked branch's shared files into add/add conflicts (27.11.2026)
+
+`petri/sentinel-layers` was stacked on `petri/grid-ingest`; after the base was squash-merged, merging
+`origin/main` into the stacked branch conflicted in every file the base had added, because main's
+squash commit has no common history with the base's commits. Fixed by merging the final base branch
+(clean) and then recording main with `git merge -s ours`, after checking that main's tree was identical
+to the base's. **Rule:** avoid stacking; when a base is squash-merged, merge the base branch itself into
+the stacked branch, and use `-s ours` for main only when `git rev-parse origin/main^{tree}` equals the
+base's tree.
+
 ## A rebase after the push rewrites history someone may already hold (27.11.2026)
 
 `petri/grid-ingest` was pushed and had a pull request; to put it on top of the newly merged Compose

@@ -17,17 +17,17 @@
     .funnel { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
     .funnel div { --bar: var(--panel-2); display: flex; justify-content: space-between; align-items: center;
       height: 26px; padding: 0 10px; border-radius: 4px;
-      background: linear-gradient(to right, var(--bar) var(--w), #1B2731 var(--w)); }
-    .funnel .explained { --bar: #2A4366; }
-    .funnel .unexplained { --bar: #8A4A26; font-weight: 600; }
-    .funnel .unchecked { --bar: #3D3557; }
+      background: linear-gradient(to right, var(--bar) var(--w), #eaeef1 var(--w)); }
+    .funnel .explained { --bar: #ccebea; }
+    .funnel .unexplained { --bar: #f6c9cc; font-weight: 600; }
+    .funnel .unchecked { --bar: #dfe5e9; }
 
     .queue { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
     .card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 10px;
       border: 1px solid var(--line); background: var(--bg); color: inherit; text-align: left;
       font: inherit; cursor: pointer; width: 100%; }
     .card:hover, .card:focus-visible { border-color: var(--unexplained); outline: none; }
-    .card[aria-pressed="true"] { border: 2px solid var(--unexplained); background: #2A1D16; }
+    .card[aria-pressed="true"] { border: 2px solid var(--unexplained); background: #fdecee; }
     .card-head { display: flex; align-items: center; gap: 8px; }
     .tag { font-family: var(--mono); font-size: 12px; font-weight: 500; padding: 1px 7px; border-radius: 4px;
       background: var(--unexplained); color: var(--bg); }
@@ -61,7 +61,7 @@
 <body>
   <header>
     <div class="brand">
-      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2 L25 7 V14 C25 20 20 24.5 14 26 C8 24.5 3 20 3 14 V7 Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 17 L12 11 L16 15 L20 9" fill="none" stroke="#F08A4B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2 L25 7 V14 C25 20 20 24.5 14 26 C8 24.5 3 20 3 14 V7 Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 17 L12 11 L16 15 L20 9" fill="none" stroke="#d4121e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       GridGuard
     </div>
     <div class="muted" id="line-summary">Loading the line…</div>
@@ -95,10 +95,10 @@
       <div id="map" role="region" aria-label="Map of the line with spans coloured by state"></div>
       <div class="legend" aria-label="Span states">
         <b>Span state</b>
-        <svg width="30" height="10" aria-hidden="true"><line x1="0" y1="5" x2="30" y2="5" stroke="#F08A4B" stroke-width="6"/></svg><span>Unexplained</span><span class="count" id="n-unexplained">0</span>
-        <svg width="30" height="10" aria-hidden="true"><line x1="0" y1="5" x2="30" y2="5" stroke="#6E9BE0" stroke-width="6"/></svg><span>Explained</span><span class="count" id="n-explained">0</span>
-        <svg width="30" height="10" aria-hidden="true"><line x1="0" y1="5" x2="30" y2="5" stroke="#B39BE0" stroke-width="6" stroke-dasharray="3 4"/></svg><span>Unchecked</span><span class="count" id="n-unchecked">0</span>
-        <svg width="30" height="10" aria-hidden="true"><line x1="0" y1="5" x2="30" y2="5" stroke="#6F7C77" stroke-width="6"/></svg><span>No event</span><span class="count" id="n-none">0</span>
+        <svg width="30" height="10" aria-hidden="true"><line x1="0" y1="5" x2="30" y2="5" stroke="#d4121e" stroke-width="6"/></svg><span>Unexplained</span><span class="count" id="n-unexplained">0</span>
+        <svg width="30" height="10" aria-hidden="true"><line x1="0" y1="5" x2="30" y2="5" stroke="#009996" stroke-width="6"/></svg><span>Explained</span><span class="count" id="n-explained">0</span>
+        <svg width="30" height="10" aria-hidden="true"><line x1="0" y1="5" x2="30" y2="5" stroke="#5d717b" stroke-width="6" stroke-dasharray="3 4"/></svg><span>Unchecked</span><span class="count" id="n-unchecked">0</span>
+        <svg width="30" height="10" aria-hidden="true"><line x1="0" y1="5" x2="30" y2="5" stroke="#aebac2" stroke-width="6"/></svg><span>No event</span><span class="count" id="n-none">0</span>
       </div>
     </main>
   </div>
@@ -107,7 +107,7 @@
   <script src="vendor/maplibre-gl.js"></script>
   <script>
     const API_URL = (window.GRIDGUARD_CONFIG && window.GRIDGUARD_CONFIG.apiUrl) || "http://localhost:8000";
-    const COLORS = { unexplained: "#F08A4B", explained: "#6E9BE0", unchecked: "#B39BE0", none: "#6F7C77", hover: "#E6ECEF" };
+    const COLORS = { unexplained: "#d4121e", explained: "#009996", unchecked: "#5d717b", none: "#aebac2", hover: "#3d5560" };
     const ACTION_TEXT = { wait_free: "Wait for free look", image: "Order image", visit: "Send crew" };
 
     const $ = (id) => document.getElementById(id);
@@ -123,9 +123,9 @@
     }
 
     // ---- Base map: CARTO when reachable, a plain dark ground when isolated ----
-    const BASEMAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+    const BASEMAP_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
     const OFFLINE_STYLE = { version: 8, sources: {},
-      layers: [{ id: "background", type: "background", paint: { "background-color": "#0E151B" } }] };
+      layers: [{ id: "background", type: "background", paint: { "background-color": "#f3f6f8" } }] };
 
     async function chooseStyle() {
       try {

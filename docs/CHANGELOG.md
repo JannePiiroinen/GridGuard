@@ -10,6 +10,14 @@ and each session writes only under its own.
 - Commit 1 (the documentation prepared before the event, no code) pushed to `main` at about 18:15; the repository
   is private. The data model and API contract fixed from Janne's proposal with five refinements (decision T35),
   written into `architecture.md`; enum values are English from now on.
+- `db/`: the schema as migrations (`001_schema.sql`, `002_ledger.sql`) with the tamper-evident ledger: one
+  chain filled by triggers on event, field_report, readiness and outbound, append-only, verified by
+  `ledger_verify()`. `db/test.sh` runs the migrations and 31 database tests in a throwaway container
+  (`imresamu/postgis:17-3.6`, about 4 s): chain order, zero-hash start, time-zone-independent
+  verification, refused update/delete/truncate, a tampered payload found at its link, explained events
+  need an explainer and no rejected reason, idempotent field reports, OSNMA states, the 16-byte alert.
+  Added to the contract: `span.criticality_simulated`, and the ledger filled by triggers instead of
+  calls from the engine and the API.
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.

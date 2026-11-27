@@ -192,6 +192,20 @@ def test_a_second_source_never_raises_an_event_alone():
     assert "S-003" not in evs, "the first source checked S-003 and saw no change"
 
 
+def test_a_span_whose_corridor_is_mostly_water_is_unchecked_whatever_was_measured():
+    spans = line()
+    big = spans[19]  # S-020, the largest change
+    spans[19] = events.SpanInput(big.span_id, big.obs_id, big.layer, True, big.changed_m2, big.criticality,
+                                 big.visit_cost_eur, big.next_free_pass_at, big.x, big.y, (), 0.62)
+    dry = spans[18]
+    spans[18] = events.SpanInput(dry.span_id, dry.obs_id, dry.layer, True, dry.changed_m2, dry.criticality,
+                                 dry.visit_cost_eur, dry.next_free_pass_at, dry.x, dry.y, (), 0.31)
+    evs = by_span(events.evaluate(spans, params(), "normal", NOW))
+    assert (evs["S-020"].state, evs["S-020"].p, evs["S-020"].queue) == ("unchecked", None, "none")
+    assert evs["S-019"].state == "unexplained", "a third of the corridor in water still shows the rest"
+    assert evs["S-019"].p == pytest.approx(1 / 19, abs=1e-6), "the water span is not in the baseline"
+
+
 def test_the_same_inputs_give_the_same_events():
     assert events.evaluate(line(), params(), "normal", NOW) == events.evaluate(list(reversed(line())), params(), "normal", NOW)
 

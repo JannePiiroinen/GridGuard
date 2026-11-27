@@ -4,7 +4,8 @@ score, a queue and the options a person chooses from, under the readiness level 
 Deterministic: the same observations, parameters and `now` give the same events (docs/architecture.md,
 "The engine"). No language model and no randomness.
 
-- A span whose layer could not be checked is `unchecked` and never reads as a pass.
+- A span whose layer could not be checked is `unchecked` and never reads as a pass. So is a span whose
+  corridor is mostly water, whatever was measured on the rest of it.
 - A checked span with a change is `unexplained` until the explainers run (P-4, P-7); a checked span with
   no change gets no event.
 - A source's probability is the share of the line's checked spans whose change is at least as large,
@@ -40,6 +41,10 @@ OWNED = ("obs_id", "state", "p", "score", "queue", "level", "recommended_action"
 # A span exactly at the threshold is let through, also when rounding puts its score a hair under it. Spans
 # that tie at the threshold all pass, so the hybrid queue can exceed its capacity by the size of the tie.
 THRESHOLD_TOLERANCE = 1e-9
+
+# A corridor that is at least half water cannot show the change the layers look for (decision P2): the span
+# is unchecked, whatever the layer measured on the rest.
+WATER_UNCHECKED_SHARE = 0.5
 
 
 @dataclass(frozen=True)
@@ -107,6 +112,12 @@ class SpanInput:
     x: float  # the span's midpoint in EPSG:3067, for the residuals one image covers
     y: float
     confirmations: tuple[Confirmation, ...] = ()
+    water_share: float | None = None  # of the corridor, from the terrain (P-3); None when not measured
+
+    @property
+    def seen(self) -> bool:
+        """Whether the layer checked the span: it did not if it says so, or if the corridor is mostly water."""
+        return self.checked and not (self.water_share is not None and self.water_share >= WATER_UNCHECKED_SHARE)
 
 
 @dataclass(frozen=True)
@@ -170,7 +181,7 @@ def image_first(image_eur: float, residuals_in_image: int, settles_share: float,
 def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: datetime) -> list[Event]:
     """The events of one layer's observations under `level`, in span order."""
     lv = params.levels[level]
-    checked = [s for s in spans if s.checked]
+    checked = [s for s in spans if s.seen]
     baseline = [s.changed_m2 for s in checked]
     second: dict[str, list[float]] = {}  # each confirming source's own baseline: the spans it checked
     for s in spans:
@@ -198,7 +209,7 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
     half = params.image_footprint_m / 2
     out = []
     for s in sorted(spans, key=lambda s: s.span_id):
-        if s.checked and s.span_id not in scored:
+        if s.seen and s.span_id not in scored:
             continue  # checked and nothing changed: no event
         visit_eur = s.visit_cost_eur if s.visit_cost_eur is not None else lv.visit_dedicated_eur
         known_at = None
@@ -210,7 +221,7 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
             "image": {"eur": lv.image_eur, "delay_h": params.image_delay_h},
             "visit": {"eur": float(visit_eur), "delay_h": params.visit_delay_h},
         }
-        if not s.checked:
+        if not s.seen:
             state, p, score, queue = "unchecked", None, None, "none"
             action = "wait_free" if known_at else None
         else:

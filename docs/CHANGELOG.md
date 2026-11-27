@@ -131,6 +131,29 @@ and each session writes only under its own.
   the radar; the hybrid queue at `normal` is now S-111 (1.04 ha and 0.56 ha by radar, p 0.0017) and S-056 (0.40 ha
   and 0.76 ha, p 0.011), and S-042 and S-053, which only Sentinel-2 saw, moved to the maintenance queue. A rerun wrote
   nothing; `ledger_verify()` checked 165 links, none bad. 17 new unit tests, 57 in all.
+- P-3, the map part, just before midnight: `gg-terrain` (`engine/src/ggengine/terrain.py`) fills each span's
+  `water_share`, `wet_ground`, `walk_min_from_road` and `visit_cost_eur` from the MML topographic database sheets
+  already on disk (classes checked on the sheets: lake and river areas 36200 and 36313, bog and paludified ground
+  354xx and 35300, car roads 12111 to 12141). Wet ground is at least a quarter of the corridor on bog or paludified
+  ground. The walk is the shortest straight path from a car road to the span that crosses no water, 1.3 times the
+  straight line, at 4 km/h on dry ground and 2.5 km/h on bog; the visit costs the level's dedicated visit plus a
+  crew of two at 60 EUR an hour each for the walk there and back (all estimates, in `data/cost_params.json`). A
+  span whose corridor is at least half water is `unchecked` in `events.py`, whatever was measured on the rest.
+  Measured on the demo line (113 water areas, 1,795 wet areas and 3,459 car road pieces near it, 4 seconds): water
+  is 2.1% of the corridors and touches 13 spans; one span, S-062, is mostly water (84%) and is the same span the
+  Sentinel-2 layer could not check; 34 spans are on wet ground (17% of the corridors' area); the walk is 71 m at
+  the median and 895 m at the longest, 127 of 131 spans within 500 m of a car road, 1.6 minutes at the median and
+  17.5 at the longest; no span lies across water. The visit cost runs from 650 to 720 EUR (median 656): on this
+  line the terrain moves the price of a visit by at most 11%. The exploration's figures with its own definitions
+  were 2.3% water and 96% of towers within 500 m. Water matters little to what the layers flagged: 0.08 of the
+  24.3 ha of Sentinel-2 and 0.02 of the 12.2 ha of radar lie in or within 10 m of water (one span), so the radar
+  gets no water mask. Events rerun: the same 74, each with its span's own visit price; a second run wrote nothing
+  and `ledger_verify()` checked 239 links, none bad. Not done: radar shadow and layover from the elevation model
+  (`span.radar_visible` stays empty). 10 new unit tests, 67 in all.
+- The code channel between the two coders' sessions (a pull request of its own, waiting for Janne's OK): installed
+  from the package made on Petri's side during the event, with the channel's address moved to an environment
+  variable so no Atlas address is in the repository. A real call worked from Petri's machine; hooks see the key
+  and the address only from the `env` block of the user-level Claude Code settings, not from the shell profile.
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.
 - Sentinel-1 per pixel at 10 m (T18): with two orbits kept apart (ascending 160, descending 51) and a

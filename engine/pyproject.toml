@@ -18,6 +18,7 @@ dependencies = [
 gg-grid = "ggengine.cli:grid_main"
 gg-layers = "ggengine.cli:layers_main"
 gg-events = "ggengine.cli:events_main"
+gg-terrain = "ggengine.cli:terrain_main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

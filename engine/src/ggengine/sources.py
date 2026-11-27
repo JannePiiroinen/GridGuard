@@ -110,3 +110,31 @@ def mtk_hv_poles(zip_path: Path) -> list[tuple[float, float]]:
             x, y = rec.shape.points[0][:2]
             poles.append((float(x), float(y)))
     return poles
+
+
+def mtk_features(zip_path: Path, theme: str, kind: str, classes: tuple[int, ...],
+                 bounds: tuple[float, float, float, float] | None = None) -> list:
+    """Geometries (EPSG:3067) of the given feature classes from one sheet's layer `<theme>_<sheet>_<kind>`:
+    theme `m` terrain or `l` traffic, kind `p` polygons or `v` lines. `bounds` keeps only features whose box
+    touches (minx, miny, maxx, maxy)."""
+    from shapely import make_valid
+    from shapely.geometry import shape
+
+    with zipfile.ZipFile(zip_path) as zf:
+        names = {Path(n).name: n for n in zf.namelist()}
+        stem = f"{theme}_{zip_path.name.split('.')[0]}_{kind}"
+        if f"{stem}.shp" not in names:
+            return []
+        parts = {ext: io.BytesIO(zf.read(names[f"{stem}.{ext}"])) for ext in ("shp", "shx", "dbf")}
+    reader = shapefile.Reader(shp=parts["shp"], shx=parts["shx"], dbf=parts["dbf"], encoding="utf-8")
+    out = []
+    for rec in reader.iterShapeRecords():
+        if rec.record["LUOKKA"] not in classes or not rec.shape.points:
+            continue
+        if bounds is not None:
+            x0, y0, x1, y1 = rec.shape.bbox
+            if x1 < bounds[0] or x0 > bounds[2] or y1 < bounds[1] or y0 > bounds[3]:
+                continue
+        geom = shape(rec.shape.__geo_interface__)
+        out.append(geom if geom.is_valid else make_valid(geom))
+    return out

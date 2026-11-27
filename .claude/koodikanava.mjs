@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // The code channel's client (session 199, adr.atlas.173): short technical status lines between two
 // members' Claude Code sessions, through Atlas's /koodikanava route. Node 18 or newer, no dependencies.
-// Canonical copy: Sunrisesoftware-app/atlas packages/orchestration/koodikanava/koodikanava.mjs; a
-// project copies it to .claude/koodikanava.mjs beside koodikanava.json.
+// Canonical copy: in the team's Atlas repository; a project copies it to .claude/koodikanava.mjs
+// beside koodikanava.json.
 //
 //   node .claude/koodikanava.mjs say --tila <working|blocked|needs-review|done|handoff|question> [--pr N] "text"
 //   node .claude/koodikanava.mjs read [--raja N]
 //   node .claude/koodikanava.mjs hook <session-start|prompt|tool|stop>      (from .claude/settings.json)
 //
-// The key is ATLAS_KOODIKANAVA_TOKEN (the member's own KOODIKANAVA_TOKEN_<identity> value). A hook never
-// blocks Claude Code: it always exits 0, and when the channel cannot be reached it says why in one line,
-// because a silent channel would read as "nothing new".
+// The key is ATLAS_KOODIKANAVA_TOKEN (the member's own KOODIKANAVA_TOKEN_<identity> value) and the
+// channel's address is ATLAS_KOODIKANAVA_URL. Both come from the environment of each machine only: this
+// copy lives in a project's repository, and no address or key is written into one. A hook never blocks
+// Claude Code: it always exits 0, and when the channel cannot be reached it says why in one line, because
+// a silent channel would read as "nothing new".
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -36,7 +38,7 @@ function asetukset() {
     }
   }
   return {
-    url: process.env.ATLAS_KOODIKANAVA_URL || a.url || 'https://atlas-mcp.sunrisesoftware.app/koodikanava',
+    url: process.env.ATLAS_KOODIKANAVA_URL || null,
     kanava: process.env.ATLAS_KOODIKANAVA_KANAVA || a.kanava || null,
     avain: process.env.ATLAS_KOODIKANAVA_TOKEN || null,
     tila: process.env.ATLAS_KOODIKANAVA_TILA || join(kansio, 'koodikanava.local.json'),
@@ -62,8 +64,14 @@ function kirjoitaTila(polku, t) {
 /** One call to the channel: { ok, status, body } or { ok: false, syy } with the cause in words. */
 export async function kutsu(a, metodi, kysely, body) {
   if (!a.avain) return { ok: false, syy: 'ATLAS_KOODIKANAVA_TOKEN is not set in this environment (restart Claude Code after setting it)' };
+  if (!a.url) return { ok: false, syy: 'ATLAS_KOODIKANAVA_URL is not set in this environment (the channel\'s address; restart Claude Code after setting it)' };
   if (!a.kanava) return { ok: false, syy: 'no channel: set kanava in .claude/koodikanava.json or ATLAS_KOODIKANAVA_KANAVA' };
-  const url = new URL(a.url);
+  let url;
+  try {
+    url = new URL(a.url);
+  } catch {
+    return { ok: false, syy: 'ATLAS_KOODIKANAVA_URL is not a valid address' };
+  }
   for (const [k, v] of Object.entries(kysely ?? {})) if (v !== null && v !== undefined) url.searchParams.set(k, String(v));
   try {
     const r = await fetch(url, {

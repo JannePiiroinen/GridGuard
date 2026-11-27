@@ -158,8 +158,11 @@ coders read it; the rest of the team does not.
   about to change, say so in the channel before you touch it. A `blocked` or `question` line from the
   other member is for you: answer it in the channel.
 - **Read more:** `node .claude/koodikanava.mjs read [--raja N]`.
-- **If it says NOT AVAILABLE**, the line names the cause (no key, or the server's answer). Tell your
-  person once; do not retry in a loop.
+- **If it says NOT AVAILABLE**, the line names the cause (no key, no address, or the server's answer).
+  Tell your person once; do not retry in a loop.
+- **On each machine:** the member's key and the channel's address are the environment variables
+  `ATLAS_KOODIKANAVA_TOKEN` and `ATLAS_KOODIKANAVA_URL`. The person sets both and restarts Claude Code;
+  neither is ever written into this repository or the chat.
 
 ## Working practice
 

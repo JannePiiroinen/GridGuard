@@ -415,14 +415,17 @@ def images_main(url: str, client, before: int, after: int) -> None:
 
 
 def events_main() -> None:
-    """gg-events: events from the observations, written in place to DATABASE_URL (P-10)."""
+    """gg-events: events from the observations and the explainers, written in place to DATABASE_URL (P-10, P-4)."""
     import argparse
+    from dataclasses import replace
     from datetime import datetime, timezone
 
     import psycopg
+    from shapely import STRtree, wkt
 
-    from . import events, layers, radar
-    from .db import read_engine_events, read_event_inputs, read_level, upsert_cost_params, write_events
+    from . import events, explainers, layers, radar
+    from .db import (line_km, read_changes, read_engine_events, read_event_inputs, read_explainers, read_level,
+                     upsert_cost_params, write_events)
 
     parser = argparse.ArgumentParser(prog="gg-events")
     parser.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
@@ -439,26 +442,67 @@ def events_main() -> None:
         spans = read_event_inputs(conn, layers.S2_SOURCE, (radar.S1_SOURCE,))
         if not spans:
             raise SystemExit("no observations in the database; run gg-layers s2 first")
-        desired = events.evaluate(spans, params, level, now)
+        changes = {sid: (wkt.loads(g), t0, t1) for sid, (g, t0, t1) in read_changes(conn, layers.S2_SOURCE).items()}
+        known = read_explainers(conn, ("metsakeskus:", "simulated:worklist:"))
+        km = line_km(conn)
+
+    # What the explainers say about each change: all of them decide the event; the subsets are for the rates.
+    index = STRtree([e.geom for e in known]) if known else None
+
+    def near(change) -> list:
+        return [known[i] for i in index.query(change.buffer(explainers.TOLERANCE_M))] if index is not None else []
+
+    subsets = {
+        "all_explainers_with_the_simulated_work_list": lambda e: True,
+        "open_data": lambda e: not e.simulated,
+        "open_data_without_the_own_project": lambda e: not e.simulated and not e.own_project,
+    }
+    told, rate_events, rate_m2 = {}, dict.fromkeys(subsets, 0), dict.fromkeys(subsets, 0.0)
+    for sid, (change, t0, t1) in changes.items():
+        candidates = near(change)
+        told[sid] = explainers.explain(change, t0, t1, candidates)
+        for name, keep in subsets.items():
+            subset = [e for e in candidates if keep(e)]
+            rate_events[name] += explainers.explain(change, t0, t1, subset).explained
+            rate_m2[name] += explainers.area_explained([(change, t0, t1)], subset)
+    spans = [replace(s, verdict=events.Verdict(told[s.span_id].explained,
+                                               told[s.span_id].explainer.exp_id if told[s.span_id].explainer else None,
+                                               told[s.span_id].rejected))
+             if s.span_id in told and (told[s.span_id].explained or told[s.span_id].explainer is not None) else s
+             for s in spans]
+
+    desired = events.evaluate(spans, params, level, now)
+    with psycopg.connect(url) as conn:
         plan = events.plan_writes(read_engine_events(conn), desired)
-        km = None
         if not args.dry_run:
-            km = upsert_cost_params(conn, params)
+            upsert_cost_params(conn, params)
             write_events(conn, plan)
 
-    checked = sum(s.checked for s in spans)
+    checked = sum(s.seen for s in spans)
     capacity = params.levels[level].capacity_hybrid
     taus = {k: events.threshold(checked, capacity, layers=k) for k in (1, 2)} if checked else {}
     unexplained = [e for e in desired if e.state == "unexplained"]
+    explained = [e for e in desired if e.state == "explained"]
     by_span = {s.span_id: s for s in spans}
     second_checked = sum(any(c.checked for c in s.confirmations) for s in spans)
     confirmed = sorted(e.span_id for e in unexplained
                        if any(c.checked and c.changed_m2 > 0 for c in by_span[e.span_id].confirmations))
     waits = sorted({e.action_costs["wait_free"]["delay_h"] for e in desired
-                    if e.action_costs["wait_free"]["delay_h"] is not None})
+                    if e.action_costs and e.action_costs["wait_free"]["delay_h"] is not None})
     by_action: dict[str, int] = {}
     for e in desired:
         by_action[str(e.recommended_action)] = by_action.get(str(e.recommended_action), 0) + 1
+    reasons: dict[str, int] = {}
+    for e in unexplained:
+        for r in e.explanation_rejected:
+            reasons[r] = reasons.get(r, 0) + 1
+    changed_m2 = sum(change.area for change, _, _ in changes.values())
+    with_change = len(changes)
+
+    def per_100_km_a_month(count: int) -> float | None:
+        # The Sentinel-2 layer compares two summers a year apart, so its events are a year's.
+        return round(count / km * 100 / 12, 2) if km else None
+
     print(json.dumps({
         "now": now.isoformat(timespec="minutes"),
         "level": level,
@@ -471,12 +515,33 @@ def events_main() -> None:
                                  for k, t in taus.items() if t != float("inf")},
         "unexplained_confirmed_by_the_second_source": len(confirmed),
         "events": {
+            "explained": len(explained),
             "unexplained_hybrid": sum(e.queue == "hybrid" for e in unexplained),
             "unexplained_maintenance": sum(e.queue == "maintenance" for e in unexplained),
             "unchecked": sum(e.state == "unchecked" for e in desired),
         },
         "hybrid": [{"span_id": e.span_id, "p": e.p, "score": e.score, "recommended": e.recommended_action}
                    for e in unexplained if e.queue == "hybrid"],
+        "explanation": {
+            "explainers_known": {
+                "forest_use_declarations": sum(e.kind == explainers.DECLARATION for e in known),
+                "of_them_the_own_project_purpose_code": sum(e.own_project for e in known),
+                "simulated_work_list_rows": sum(e.simulated for e in known),
+            },
+            "spans_with_change": with_change,
+            "changed_ha": round(changed_m2 / 10000, 2),
+            "explained_share_of_the_changed_area": {name: round(m2 / changed_m2, 3) if changed_m2 else None
+                                                    for name, m2 in rate_m2.items()},
+            "explained_share_of_the_spans_with_change": {name: round(n / with_change, 3) if with_change else None
+                                                         for name, n in rate_events.items()},
+            "explained_spans": rate_events,
+            "claims_rejected": reasons,
+        },
+        "unexplained_per_100_km_a_month": {
+            "as_written_with_the_simulated_work_list": per_100_km_a_month(len(unexplained)),
+            "open_data_only": per_100_km_a_month(with_change - rate_events["open_data"]),
+            "note": "an upper bound for false alarms: nobody has yet looked which of these are real",
+        },
         "recommended_actions": by_action,
         "wait_free_delay_h": waits,
         "line_km": km,
@@ -485,8 +550,69 @@ def events_main() -> None:
         },
         "would_write": {"insert": len(plan.inserts), "update": len(plan.updates), "unchanged": plan.unchanged}
         if args.dry_run else None,
-        "kept_explained": plan.kept_explained,
         "not_observed_anymore": plan.not_observed,
+    }, indent=2))
+
+
+def explainers_main() -> None:
+    """gg-explainers: the forest-use declarations near the line and the simulated work list, written in place (P-4)."""
+    from datetime import date, datetime, timezone
+
+    import psycopg
+    from shapely import prepare, wkt
+    from shapely.ops import unary_union
+
+    from . import explainers, layers
+    from .db import read_span_zones, upsert_explainers
+
+    url = sources.env("DATABASE_URL")
+    area = json.loads((ROOT / "data" / "demo_area.json").read_text())
+    with psycopg.connect(url) as conn:
+        zones = read_span_zones(conn, grid.REFERENCE_OUTER_M)
+        first = conn.execute("SELECT min(t_start) FROM observation WHERE source = %s AND NOT simulated",
+                             (layers.S2_SOURCE,)).fetchone()[0]
+    if not zones:
+        raise SystemExit("no spans in the database; run gg-grid first")
+    valid_at = first or datetime(2025, 6, 1, tzinfo=timezone.utc)
+    corridors = [(sid, wkt.loads(corridor)) for sid, corridor, _, _ in zones]
+    slab = unary_union([wkt.loads(zone) for _, _, _, zone in zones]).buffer(explainers.TOLERANCE_M)
+    prepare(slab)
+    minx, miny, maxx, maxy = slab.bounds
+
+    cache = RAW / "explainers" / f"forestusedeclaration_{int(minx)}_{int(miny)}_{date.today().isoformat()}.json"
+    features = sources.fetch_wfs(sources.env("GG_METSAKESKUS_WFS_URL"), "v1:forestusedeclaration",
+                                 (minx, miny, maxx, maxy),
+                                 "FORESTUSEDECLARATIONNUMBER,STANDNUMBER,STANDNUMBEREXTENSION", cache)
+    valid = explainers.declarations(features, valid_at)
+    declared = [e for e in valid if slab.intersects(e.geom)]
+
+    osm = sources.fetch_osm_ways([area["osm_line_way"], area["osm_parallel_way"]], RAW / "osm" / "demo_ways.json")
+    parallel = LineString(sources.osm_way(osm, area["osm_parallel_way"])[0])
+    work = []
+    for section in json.loads((ROOT / "data" / "simulated_worklist.json").read_text())["sections"]:
+        work += explainers.worklist(
+            corridors, parallel, grid.CORRIDOR_PARALLEL_M, section["from_span"], section["to_span"],
+            datetime.fromisoformat(section["valid_from"]).replace(tzinfo=timezone.utc),
+            datetime.fromisoformat(section["valid_to"]).replace(tzinfo=timezone.utc),
+        )
+
+    with psycopg.connect(url) as conn:
+        ids = upsert_explainers(conn, declared + work)
+
+    in_corridor = unary_union([c for _, c in corridors]).buffer(explainers.TOLERANCE_M)
+    prepare(in_corridor)
+    print(json.dumps({
+        "valid_at": valid_at.date().isoformat(),
+        "declarations_in_the_box": len(features),
+        "of_them_valid_at_the_window_or_later": len(valid),
+        "of_them_within_150_m_of_the_line": len(declared),
+        "of_them_touching_a_corridor": sum(in_corridor.intersects(e.geom) for e in declared),
+        "of_them_the_own_project_purpose_code": sum(e.own_project for e in declared),
+        "arrived_after_the_window_started": sum(e.valid_from > valid_at for e in declared),
+        "simulated_work_list_rows": len(work),
+        "simulated_work_list_ha": round(sum(e.geom.area for e in work) / 10000, 1),
+        "explainers_written": len(ids),
+        "cache": str(cache.relative_to(ROOT)),
     }, indent=2))
 
 

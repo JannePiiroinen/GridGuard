@@ -1,0 +1,110 @@
+"""Tests for the explainers: a claim explains a change only when it fits where and when the change was seen."""
+
+from datetime import datetime, timezone
+
+import pytest
+from shapely.geometry import LineString, box
+
+from ggengine import explainers
+from ggengine.explainers import Explainer
+
+UTC = timezone.utc
+T0, T1 = datetime(2025, 6, 1, tzinfo=UTC), datetime(2026, 8, 31, tzinfo=UTC)  # the window the change was seen in
+CHANGE = box(0, 0, 100, 40)  # 0.4 ha of changed pixels
+
+
+def declaration(geom, arrived=datetime(2025, 3, 1, tzinfo=UTC), source="metsakeskus:forestusedeclaration.1",
+                version="purpose-1 practice-5"):
+    return Explainer(explainers.DECLARATION, source, geom, arrived, arrived.replace(year=arrived.year + 3), version)
+
+
+def test_a_declaration_that_covers_the_change_explains_it():
+    e = explainers.explain(CHANGE, T0, T1, [declaration(box(-50, -50, 150, 90))])
+    assert e.explained and e.rejected == () and e.covered_share == 1.0
+    assert e.explainer.source == "metsakeskus:forestusedeclaration.1"
+
+
+def test_a_change_wider_than_declared_stays_unexplained_with_the_reason():
+    half = declaration(box(-50, -50, 40, 90))  # the declared stand ends at x = 40; with 10 m tolerance, half the change
+    e = explainers.explain(CHANGE, T0, T1, [half])
+    assert not e.explained and e.rejected == ("wider_than_declared",)
+    assert e.covered_share == pytest.approx(0.5) and e.explainer is half, "the event names the claim it rejected"
+
+
+def test_the_positional_tolerance_is_ten_metres():
+    just_short = declaration(box(-50, -50, 70, 90))  # 70 m declared + 10 m tolerance = 80% of the change
+    assert explainers.explain(CHANGE, T0, T1, [just_short]).explained
+    shorter = declaration(box(-50, -50, 65, 90))  # 75%
+    assert not explainers.explain(CHANGE, T0, T1, [shorter]).explained
+
+
+def test_two_declarations_together_can_explain_a_change():
+    west = declaration(box(-50, -50, 45, 90), source="metsakeskus:forestusedeclaration.1")
+    east = declaration(box(55, -50, 150, 90), source="metsakeskus:forestusedeclaration.2")
+    e = explainers.explain(CHANGE, T0, T1, [west, east])
+    assert e.explained and e.covered_share == 1.0
+    assert e.explainer.source in ("metsakeskus:forestusedeclaration.1", "metsakeskus:forestusedeclaration.2")
+
+
+def test_a_declaration_filed_after_the_change_was_seen_explains_nothing():
+    late = declaration(box(-50, -50, 150, 90), arrived=datetime(2026, 10, 5, tzinfo=UTC))
+    e = explainers.explain(CHANGE, T0, T1, [late])
+    assert not e.explained and e.rejected == ("before_declaration",) and e.covered_share == 0.0
+    assert e.explainer is late
+
+
+def test_a_declaration_that_had_run_out_is_no_claim_at_all():
+    old = declaration(box(-50, -50, 150, 90), arrived=datetime(2021, 5, 1, tzinfo=UTC))  # valid to 1.5.2024
+    e = explainers.explain(CHANGE, T0, T1, [old])
+    assert not e.explained and e.rejected == () and e.explainer is None
+
+
+def test_a_declaration_elsewhere_or_no_declaration_leaves_the_change_unexplained_without_a_reason():
+    far = declaration(box(500, 500, 600, 600))
+    for candidates in ([far], []):
+        e = explainers.explain(CHANGE, T0, T1, candidates)
+        assert (e.explained, e.explainer, e.rejected) == (False, None, ())
+
+
+def test_the_same_claims_give_the_same_verdict_in_any_order():
+    a = declaration(box(-50, -50, 30, 90), source="metsakeskus:forestusedeclaration.1")
+    b = declaration(box(20, -50, 60, 90), source="metsakeskus:forestusedeclaration.2")
+    assert explainers.explain(CHANGE, T0, T1, [a, b]) == explainers.explain(CHANGE, T0, T1, [b, a])
+
+
+def feature(fid, arrived, purpose=1, practice=5, geometry=None):
+    return {"id": f"forestusedeclaration.{fid}",
+            "geometry": geometry or {"type": "Polygon", "coordinates": [[[0, 0], [100, 0], [100, 50], [0, 50], [0, 0]]]},
+            "properties": {"DECLARATIONARRIVALDATE": arrived, "CUTTINGPURPOSE": purpose,
+                           "CUTTINGREALIZATIONPRACTICE": practice}}
+
+
+def test_declarations_are_valid_three_years_and_keep_the_registers_codes():
+    feats = [feature(1, "2024-02-29T10:00:00+02:00", purpose=5), feature(2, "2021-04-11T16:08:23+03:00"),
+             feature(3, "2026-10-01T09:00:00+03:00"), feature(4, None)]
+    got = explainers.declarations(feats, valid_at=T0)
+    assert [e.source for e in got] == ["metsakeskus:forestusedeclaration.1", "metsakeskus:forestusedeclaration.3"]
+    first = got[0]
+    assert first.kind == "forest_use_declaration" and first.version == "purpose-5 practice-5" and first.own_project
+    assert (first.valid_to.year, first.valid_to.month, first.valid_to.day) == (2027, 2, 28)
+    assert not got[1].own_project and got[1].geom.area == 5000
+
+
+def test_the_simulated_work_list_is_the_parallel_lines_strip_inside_the_sections_corridors():
+    spans = [(f"S-{i:03d}", box(-40, (i - 1) * 300, 60, i * 300)) for i in range(1, 6)]  # corridors 100 m wide
+    parallel = LineString([(30, -100), (30, 2000)])  # the 110 kV line, 30 m east of the main line
+    rows = explainers.worklist(spans, parallel, 25.0, "S-002", "S-004", T0, T1)
+    assert [e.source for e in rows] == ["simulated:worklist:S-002", "simulated:worklist:S-003", "simulated:worklist:S-004"]
+    assert all(e.simulated and e.kind == "operator_worklist" for e in rows)
+    assert rows[0].geom.area == pytest.approx(50 * 300), "25 m on each side of the parallel line, inside the corridor"
+    # A change in the 400 kV opening, west of the strip, is not what the work list declares.
+    in_strip, outside = box(10, 320, 50, 380), box(-40, 320, -10, 380)
+    assert explainers.explain(in_strip, T0, T1, rows).explained
+    assert not explainers.explain(outside, T0, T1, rows).explained
+
+
+def test_the_explained_area_counts_only_claims_that_hold():
+    half = declaration(box(-50, -50, 40, 90))
+    late = declaration(box(-50, -50, 150, 90), arrived=datetime(2026, 10, 5, tzinfo=UTC), source="metsakeskus:x.2")
+    assert explainers.area_explained([(CHANGE, T0, T1)], [half, late]) == pytest.approx(2000)
+    assert explainers.area_explained([(CHANGE, T0, T1)], []) == 0.0

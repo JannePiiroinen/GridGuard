@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from shapely.geometry import LineString, MultiLineString
 
 from .events import Confirmation, Params, Plan, SpanInput
+from .explainers import Explainer
 from .grid import Span, Tower
 
 
@@ -205,6 +206,12 @@ def upsert_cost_params(conn: psycopg.Connection, params: Params) -> float:
     return float(km)
 
 
+def line_km(conn: psycopg.Connection) -> float | None:
+    """The length of the lines in the database, in km."""
+    km = conn.execute("SELECT sum(ST_Length(geom)) / 1000 FROM line").fetchone()[0]
+    return float(km) if km is not None else None
+
+
 def read_level(conn: psycopg.Connection) -> str:
     """The readiness level a person set last; `normal` when nobody has set one."""
     row = conn.execute("SELECT level FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1").fetchone()
@@ -250,8 +257,8 @@ def read_engine_events(conn: psycopg.Connection) -> dict[tuple[str, str], dict]:
     """The engine's own events (never the simulated seed rows), keyed by (span_id, layer)."""
     cur = conn.execute(
         """
-        SELECT event_id, span_id, layer, obs_id, state, p, score, queue, level, recommended_action,
-               action_costs, wait_free_until, wait_delay_h
+        SELECT event_id, span_id, layer, obs_id, state, exp_id, explanation_rejected, p, score, queue, level,
+               recommended_action, action_costs, wait_free_until, wait_delay_h
         FROM event WHERE NOT simulated ORDER BY event_id
         """
     )
@@ -259,6 +266,7 @@ def read_engine_events(conn: psycopg.Connection) -> dict[tuple[str, str], dict]:
     out: dict[tuple[str, str], dict] = {}
     for values in cur.fetchall():
         row = dict(zip(names, values))
+        row["explanation_rejected"] = tuple(row["explanation_rejected"] or ())
         out.setdefault((row["span_id"], row["layer"]), row)
     return out
 
@@ -273,22 +281,84 @@ def write_events(conn: psycopg.Connection, plan: Plan) -> None:
         for e in plan.inserts:
             cur.execute(
                 """
-                INSERT INTO event (span_id, obs_id, layer, state, p, score, queue, level, recommended_action,
-                                   action_costs, wait_free_until, wait_delay_h, simulated)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, false)
+                INSERT INTO event (span_id, obs_id, layer, state, exp_id, explanation_rejected, p, score, queue,
+                                   level, recommended_action, action_costs, wait_free_until, wait_delay_h, simulated)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, false)
                 """,
-                (e.span_id, e.obs_id, e.layer, e.state, e.p, e.score, e.queue, e.level, e.recommended_action,
+                (e.span_id, e.obs_id, e.layer, e.state, e.exp_id, list(e.explanation_rejected), e.p, e.score,
+                 e.queue, e.level, e.recommended_action,
                  Jsonb(e.action_costs) if e.action_costs is not None else None, e.wait_free_until, e.wait_delay_h),
             )
         for event_id, e in plan.updates:
             cur.execute(
                 """
                 UPDATE event
-                SET obs_id = %s, state = %s, p = %s, score = %s, queue = %s, level = %s, recommended_action = %s,
-                    action_costs = %s, wait_free_until = %s, wait_delay_h = %s
+                SET obs_id = %s, state = %s, exp_id = %s, explanation_rejected = %s, p = %s, score = %s, queue = %s,
+                    level = %s, recommended_action = %s, action_costs = %s, wait_free_until = %s, wait_delay_h = %s
                 WHERE event_id = %s AND NOT simulated
                 """,
-                (e.obs_id, e.state, e.p, e.score, e.queue, e.level, e.recommended_action,
+                (e.obs_id, e.state, e.exp_id, list(e.explanation_rejected), e.p, e.score, e.queue, e.level,
+                 e.recommended_action,
                  Jsonb(e.action_costs) if e.action_costs is not None else None, e.wait_free_until, e.wait_delay_h,
                  event_id),
             )
+
+
+def upsert_explainers(conn: psycopg.Connection, rows: list[Explainer]) -> dict[str, int]:
+    """Writes the engine's explainers in place, keyed by `source`; returns {source: exp_id}.
+
+    Nothing is deleted: events name their explainer, and a register row that has gone keeps its last state.
+    """
+    ids: dict[str, int] = {}
+    with conn.transaction(), conn.cursor() as cur:
+        existing = dict(cur.execute("SELECT source, exp_id FROM explainer WHERE source = ANY(%s)",
+                                    ([e.source for e in rows],)).fetchall())
+        for e in rows:
+            values = (e.kind, e.geom.wkt, e.valid_from, e.valid_to, e.version, e.simulated)
+            if e.source in existing:
+                cur.execute(
+                    """
+                    UPDATE explainer SET kind = %s, geom = ST_GeomFromText(%s, 3067), valid_from = %s, valid_to = %s,
+                                         version = %s, simulated = %s
+                    WHERE exp_id = %s
+                    """,
+                    (*values, existing[e.source]),
+                )
+                ids[e.source] = existing[e.source]
+            else:
+                ids[e.source] = cur.execute(
+                    """
+                    INSERT INTO explainer (kind, geom, valid_from, valid_to, version, simulated, source)
+                    VALUES (%s, ST_GeomFromText(%s, 3067), %s, %s, %s, %s, %s) RETURNING exp_id
+                    """,
+                    (*values, e.source),
+                ).fetchone()[0]
+    return ids
+
+
+def read_explainers(conn: psycopg.Connection, prefixes: tuple[str, ...]) -> list[Explainer]:
+    """The explainers the engine wrote (their `source` starts with one of `prefixes`), never the seed rows."""
+    from shapely import wkt
+
+    rows = conn.execute(
+        """
+        SELECT exp_id, kind, source, ST_AsText(geom), valid_from, valid_to, version, simulated
+        FROM explainer WHERE geom IS NOT NULL AND source LIKE ANY(%s) ORDER BY exp_id
+        """,
+        ([f"{p}%" for p in prefixes],),
+    ).fetchall()
+    return [Explainer(kind, source, wkt.loads(geom), valid_from, valid_to, version, simulated, exp_id)
+            for exp_id, kind, source, geom, valid_from, valid_to, version, simulated in rows]
+
+
+def read_changes(conn: psycopg.Connection, source: str) -> dict[str, tuple[str, object, object]]:
+    """{span_id: (changed pixels WKT, t_start, t_end)} of each span's newest real observation with a change."""
+    rows = conn.execute(
+        """
+        SELECT DISTINCT ON (span_id) span_id, ST_AsText(geom), t_start, t_end
+        FROM observation WHERE source = %s AND NOT simulated
+        ORDER BY span_id, t_end DESC, obs_id DESC
+        """,
+        (source,),
+    ).fetchall()
+    return {sid: (geom, t_start, t_end) for sid, geom, t_start, t_end in rows if geom is not None}

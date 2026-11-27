@@ -3,6 +3,43 @@
 What was done and what was measured. Newest day first; under each day `### Petri` and `### Janne`,
 and each session writes only under its own.
 
+## 28.11.2026 (Saturday, the event)
+
+### Petri
+
+- The code channel's pull request merged at about 00:05 as a night exception decided by Petri (decision T39): it
+  changes shared files and Janne was asleep; his OK is asked after the fact, and the change is reverted if he
+  objects. The uncommitted local copies of its files were replaced by the tracked ones.
+- P-4 and P-7, the first part, after midnight: `gg-explainers` and the explainers in `gg-events`
+  (`engine/src/ggengine/explainers.py`). The forest-use declarations come from the Finnish Forest Centre's open WFS,
+  paged in a fixed order and cached for the day; a declaration is valid three years from its arrival; its purpose
+  and practice codes are kept as the register gives them. The operator's own work list is simulated and marked so:
+  one row per span of a stated section (`data/simulated_worklist.json`, S-038 to S-130, May to October 2026), the
+  right-of-way of the parallel 110 kV line inside the span's corridor. A change is explained only when the claim
+  fits: at least 80% of the changed area inside explainers with a 10 m tolerance, and the explainer valid while
+  the change could happen. A change that reaches beyond what was declared stays unexplained as
+  `wider_than_declared`; a declaration that arrived after the change was seen is `before_declaration`; one that had
+  run out is no claim at all. The rejected claim stays on the event. An explained event keeps its probability and
+  score, is in no queue and asks for no action; an explanation that arrives or is withdrawn later updates the
+  event in place.
+  Measured on the demo line: 7,052 declarations in the line's box, 1,986 valid at the window or later, 236 within
+  150 m of the line, 122 touching a corridor, 19 of them with purpose code 5; 93 simulated work list rows
+  (155 ha); 14 seconds. Of the 24.3 ha changed in the corridors on 73 spans:
+  - open data (the declarations alone) explains 24.3% of the area and 11 of the 73 spans;
+  - without the declarations of purpose code 5 (read as the grid company's own project; the code list is not
+    verified) it explains 8.3% of the area and none of the spans in full;
+  - with the simulated work list 92.1% of the area and 68 spans, a figure that follows from how the list was
+    drawn and is never said as measured (decision T32).
+  The exploration's figure for open data inside the right-of-way was 27% with its own definitions. Three claims
+  were rejected as wider than declared (one real declaration on S-010, two simulated rows). Unexplained residuals
+  per 100 km a month, an upper bound for false alarms because nobody has yet looked which are real: 11.8 with open
+  data only, 0.95 with the simulated work list. The local database now holds 68 explained events (56 named to a
+  simulated row, 12 to a declaration of purpose code 5), 5 unexplained in the maintenance queue and 1 unchecked;
+  the two-source alarms S-111 and S-056 are among the explained, so the hybrid queue has no real event. A rerun
+  wrote nothing; `ledger_verify()` checked 313 links, none bad. Seen in the control room: the rejected declaration
+  on S-010 with its reason, and the walk and the span's own visit price. Not done: the third check (another kind
+  than declared) and the other registers. 15 new unit tests, 82 in all.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

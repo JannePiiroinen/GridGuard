@@ -98,9 +98,20 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1-plans)
    ```
 
+   Then the explainers: the Finnish Forest Centre's forest-use declarations near the line (open data, no
+   account; `GG_METSAKESKUS_WFS_URL` in `.env`) and the grid company's own work list, which is simulated in
+   the demo and marked so (`data/simulated_worklist.json`).
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-explainers)
+   ```
+
 3. Turn the observations of step 2 into events: each span with a change becomes an `unexplained` event
    with its probability, score, queue and the options a person chooses from, and a span that could not
-   be checked becomes `unchecked`. Where the radar also looked, its evidence is added to the score. The prices and capacities come from `data/cost_params.json` (estimates
+   be checked becomes `unchecked`. Where the radar also looked, its evidence is added to the score. A
+   change is `explained` only when an explainer's claim fits it: at least 80% of the changed area inside
+   what was declared, and the declaration valid when the change was seen. A claim that does not fit stays
+   on the event with the reason. The prices and capacities come from `data/cost_params.json` (estimates
    until the operator gives its own). No account is needed; a rerun updates the events in place and
    deletes nothing.
 
@@ -144,6 +155,8 @@ layers.
 - © OpenStreetMap contributors, ODbL: identifies the demo line and its voltage (the tower positions are
   MML's).
 - Sentinel-1 acquisition plans published by ESA for the Copernicus programme: each span's next free pass.
+- Finnish Forest Centre (Suomen metsäkeskus), forest-use declarations, CC BY 4.0: the open register that explains
+  felling near the line.
 - *Further sources are added as the engine uses them.*
 
 ## AI tools used

@@ -138,3 +138,38 @@ def mtk_features(zip_path: Path, theme: str, kind: str, classes: tuple[int, ...]
         geom = shape(rec.shape.__geo_interface__)
         out.append(geom if geom.is_valid else make_valid(geom))
     return out
+
+
+WFS_PAGE = 1000
+
+
+def fetch_wfs(url: str, type_name: str, bbox_3067: tuple[float, float, float, float], sort_by: str,
+              cache: Path) -> list[dict]:
+    """Every feature of a WFS 2.0 layer inside the box, as GeoJSON features in EPSG:3067, cached at `cache`.
+
+    The pages are asked in a fixed order (`sort_by`), so paging neither repeats nor skips a feature.
+    """
+    if cache.exists():
+        return json.loads(cache.read_text())["features"]
+    features: list[dict] = []
+    start = 0
+    while True:
+        query = urllib.parse.urlencode({
+            "service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": type_name,
+            "srsName": "EPSG:3067", "bbox": ",".join(f"{v:.0f}" for v in bbox_3067) + ",EPSG:3067",
+            "count": WFS_PAGE, "startIndex": start, "sortBy": sort_by, "outputFormat": "application/json",
+        })
+        req = urllib.request.Request(f"{url}?{query}", headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+            page = json.load(resp).get("features", [])
+        features += page
+        if len(page) < WFS_PAGE:
+            break
+        start += WFS_PAGE
+        if start >= 200 * WFS_PAGE:
+            raise SystemExit(f"{type_name}: more than {start} features in the box; narrow it")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    part = cache.with_suffix(cache.suffix + ".part")
+    part.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+    part.rename(cache)
+    return features

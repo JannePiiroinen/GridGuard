@@ -171,6 +171,16 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The control room decides (on #15's `action` table): `POST /events/{id}/action` appends a person's
+  decision under the readiness level in force and returns its ledger number; every event carries its
+  latest action; `GET /events/{id}` lists them all; `GET /tasks` is now the events whose latest action
+  is `dispatch` or `route`. The reasoning view has the buttons (wait for the free look, order the
+  image, add to a planned route, send a crew now), needs the person's name, and shows the decision and
+  the earlier ones; the queue cards show it. Seed: `db/seed/002_demo_actions.sql` (one crew sent, one
+  image ordered, simulated). The demo path walked end to end in headless Chrome over CDP: the control
+  room sends a crew to S-063 (refused without a name, then ledger #18, the earlier seed decision kept),
+  the morning list shows it, the phone lists the task and confirms the change, the control room sees
+  the report. 31 API unit tests.
 - The look follows Fingrid's public visual language (read from fingrid.fi's stylesheet): light, white
   panels on `#F3F6F8`, slate text `#3D5560`, Fingrid red `#D4121E` for unexplained change, teal
   `#009996` for explained, 10 px corners, Inter (served from the web image). GridGuard keeps its own

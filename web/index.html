@@ -33,6 +33,7 @@
       background: var(--unexplained); color: var(--bg); }
     .card-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
     .pill { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+    .pill.decided { background: #e6f4ec; border-color: #9fd3b4; color: #1d6b40; font-weight: 600; }
     .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
     main { flex: 1 1 520px; position: relative; min-width: 0; }
@@ -109,6 +110,7 @@
     const API_URL = (window.GRIDGUARD_CONFIG && window.GRIDGUARD_CONFIG.apiUrl) || "http://localhost:8000";
     const COLORS = { unexplained: "#d4121e", explained: "#009996", unchecked: "#5d717b", none: "#aebac2", hover: "#3d5560" };
     const ACTION_TEXT = { wait_free: "Wait for free look", image: "Order image", visit: "Send crew" };
+    const DONE_TEXT = { wait_free: "Waiting for free look", order_image: "Image ordered", route: "On a route", dispatch: "Crew sent" };
 
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
@@ -221,6 +223,7 @@
           <span class="card-meta">
             ${e.recommended_action ? `<span class="pill">${esc(ACTION_TEXT[e.recommended_action] || e.recommended_action)} · ${fmtEur(e.price_eur)}</span>` : ""}
             <span class="pill">Data age ${fmtHours(e.data_age_h)}</span>
+            ${e.latest_action ? `<span class="pill decided">${esc(DONE_TEXT[e.latest_action] || e.latest_action)} · ${esc(e.latest_action_by)}</span>` : ""}
             ${e.area_m2 != null ? `<span class="pill">${(e.area_m2 / 10000).toFixed(2)} ha</span>` : ""}
           </span>
         </button>`).join("");

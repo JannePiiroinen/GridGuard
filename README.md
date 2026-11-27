@@ -47,7 +47,8 @@ docker compose up --build
 
 | Service | Address | What |
 |---|---|---|
-| `web` | http://localhost:8080 | The map; the bar shows the API's health |
+| `web` | http://localhost:8080 | The control room: the morning list, the map and each event's reasoning |
+| `web` | http://localhost:8080/field.html | The field engineer's phone view; works offline after the first visit |
 | `api` | http://localhost:8000/health | `{"status": "online", "db": true}` when the database answers |
 | `db` | `localhost:5432` | PostgreSQL 16 with PostGIS 3 |
 

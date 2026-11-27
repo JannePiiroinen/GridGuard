@@ -1,0 +1,49 @@
+import os
+
+import pytest
+from pydantic import ValidationError
+
+os.environ.setdefault("DATABASE_URL", "postgresql://unused@localhost/unused")
+
+from app.main import FieldReportIn, task_text  # noqa: E402
+
+BASE = {
+    "client_id": "7b1e6a52-3c55-4f3e-9a11-5c2f0b6d0099",
+    "event_id": 11,
+    "result": "confirmed",
+    "position_source": "tower_number",
+    "reported_at": "2026-11-28T10:22:00+02:00",
+}
+
+
+def test_task_text_without_explainer():
+    text = task_text({"area_m2": 2600, "tower_a": "T-102", "tower_b": "T-103", "explanation_rejected": []})
+    assert text.startswith("Satellite shows about 0.26 ha of changed ground between towers T-102 and T-103.")
+    assert "Nothing on record explains it." in text
+
+
+def test_task_text_with_rejected_declaration():
+    text = task_text({"area_m2": None, "tower_a": "T-063", "tower_b": "T-064",
+                      "explanation_rejected": ["wider_than_declared"]})
+    assert "A declaration exists but does not cover it." in text
+
+
+def test_report_accepts_the_contract_values():
+    r = FieldReportIn(**BASE, position_quality={"source": "gnss", "accuracy_m": 4, "osnma": "unknown"})
+    assert r.result == "confirmed" and r.position_quality.osnma == "unknown"
+
+
+@pytest.mark.parametrize("field,value", [
+    ("result", "maybe"),
+    ("position_source", "wifi"),
+    ("client_id", "not-a-uuid"),
+    ("lat", 91),
+])
+def test_report_refuses_values_outside_the_contract(field, value):
+    with pytest.raises(ValidationError):
+        FieldReportIn(**{**BASE, field: value})
+
+
+def test_report_refuses_unknown_osnma_state():
+    with pytest.raises(ValidationError):
+        FieldReportIn(**BASE, position_quality={"osnma": "trusted"})

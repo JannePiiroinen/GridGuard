@@ -157,7 +157,7 @@ engine gives the same ids and field reports stay attached to their spans.
 |---|---|
 | `line` | line_id, voltage_kv, geom, simulated |
 | `tower` | tower_id, line_id, number, geom, simulated |
-| `span` | span_id, line_id, tower_a, tower_b, geom, voltage_kv, criticality, corridor_geom, reference_geom, water_share (0-1), wet_ground (bool, bog or wet ground), radar_visible (bool), walk_min_from_road, visit_cost_eur, next_free_pass_at, next_free_pass_mission (`S1`, `S2`), simulated |
+| `span` | span_id, line_id, tower_a, tower_b, geom, voltage_kv, criticality, criticality_simulated (bool; the operator's weight is simulated in the demo while the span is real), corridor_geom, reference_geom, water_share (0-1), wet_ground (bool, bog or wet ground), radar_visible (bool), walk_min_from_road, visit_cost_eur, next_free_pass_at, next_free_pass_mission (`S1`, `S2`), simulated |
 | `observation` | obs_id, span_id, layer (`terrain`, `structure`, `signal`, `grid`), source, t_start, t_end, magnitude, area_m2, geom, simulated |
 | `explainer` | exp_id, kind (`forest_use_declaration`, `completion_declaration`, `field_parcel`, `building_permit`, `soil_extraction`, `peat_production`, `road_work`, `weather`, `lightning`, `planned_outage`, `radd`, `operator_worklist`), geom, valid_from, valid_to, source, version, simulated |
 | `event` | event_id, span_id, obs_id, layer, state (`explained`, `unexplained`, `unchecked`), exp_id, explanation_rejected (list of `wider_than_declared`, `before_declaration`, `different_kind`; empty when none), p, score, queue (`maintenance`, `hybrid`, `none`), level, recommended_action (`wait_free`, `image`, `visit`), action_costs (json: each option's price and delay), wait_free_until, wait_delay_h, created_at, simulated |
@@ -170,9 +170,11 @@ engine gives the same ids and field reports stay attached to their spans.
 - **One tamper-evident chain:** `ledger` replaces the separate `prev_hash` and `hash` of `event`,
   `field_report` and `readiness`. Rows are appended only through one database function,
   `ledger_append(kind, ref_id, payload)`, which takes a lock, reads the last hash and writes
-  `sha256(prev_hash || payload)` over the canonical JSON text. The engine and the API both call it, so
-  neither reaches into the other's code and the chain is computed in one place. `GET /log/verify` walks
-  the table.
+  `sha256(prev_hash || material)` over the canonical JSON text of the sequence number, kind, row id, UTC
+  time and payload. Triggers call it on every insert, update and delete of `event`, `field_report`,
+  `readiness` and `outbound`, so neither the engine nor the API computes a hash or reaches into the
+  other's code. The ledger is append-only. `GET /log/verify` returns `ledger_verify()` (`checked`,
+  `first_bad_seq`, `head`). The schema is in `db/` (see `db/README.md`).
 - **Data age** is computed in the query from the observation's end time, never stored.
 - **Several field reports per event** are kept, so two crews' different answers both stay.
 - **Line weather** (the morning list's symbol row, if Janne chooses it) needs no table of its own: it is

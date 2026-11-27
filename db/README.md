@@ -1,0 +1,40 @@
+# db: the data contract in code
+
+The schema of `docs/architecture.md` (decision T35) as plain SQL migrations, applied in file-name order.
+
+| Path | What | Who |
+|---|---|---|
+| `migrations/001_schema.sql` | Tables, checks and indexes | Petri |
+| `migrations/002_ledger.sql` | The tamper-evident chain: `ledger_append`, `ledger_verify`, the triggers | Petri |
+| `seed/` | Seed rows for the UI before the engine has run | Janne |
+| `tests/` | Database tests | both |
+| `test.sh` | Applies the migrations to a throwaway container and runs the tests | both |
+
+## Using it
+
+- **Compose:** mount `db/migrations` as `/docker-entrypoint-initdb.d` in the database container. The
+  image runs the files once, in order, on an empty data volume; after a schema change, remove the
+  volume to start over.
+- **Tests:** `db/test.sh` (Docker needed). `DB_TEST_IMAGE` selects the image; the default is the
+  multi-arch `imresamu/postgis:17-3.6`. The tests should also pass on the Compose image.
+
+## The ledger
+
+- Every insert, update and delete on `event`, `field_report`, `readiness` and `outbound` is appended to
+  `ledger` automatically by a trigger, as `{"op": ..., "row": ...}`. Neither the engine nor the API
+  computes a hash or calls `ledger_append` for these tables.
+- `ledger` is append-only: update, delete and truncate are refused.
+- `SELECT * FROM ledger_verify()` returns `checked`, `first_bad_seq` (NULL when intact) and `head` (the
+  last hash). `GET /log/verify` returns it; `GET /health` shows the start of `head`.
+- The hash covers the sequence number, kind, row id, the time in UTC and the payload, so verification
+  gives the same answer in any session time zone.
+
+## Rules the schema enforces
+
+- English enum values only; `simulated` on every data table, and `span.criticality_simulated` for the
+  operator's simulated criticality on a real span.
+- An `explained` event names its explainer, and an event with a rejected explanation is never
+  `explained` (decision P4).
+- A field report is stored once per `client_id` (`INSERT ... ON CONFLICT (client_id) DO NOTHING` for an
+  offline sync).
+- An outbound alert is at most 16 bytes, and a sent alert has its sending time.

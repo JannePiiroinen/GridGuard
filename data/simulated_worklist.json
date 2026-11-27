@@ -1,0 +1,12 @@
+{
+  "description": "Simulated, never real data (decision T22): the grid company's own clearing programme for the demo. One explainer row per span of the section, each the right-of-way of the parallel 110 kV line inside the span's corridor. The section was chosen from where the night's exploration left change unexplained by open data (about km 12.6 to 44), so the share it explains is an illustration and is never said as a measured number (decision T32).",
+  "sections": [
+    {
+      "from_span": "S-038",
+      "to_span": "S-130",
+      "what": "clearing of the 110 kV line's right-of-way",
+      "valid_from": "2026-05-01",
+      "valid_to": "2026-10-31"
+    }
+  ]
+}

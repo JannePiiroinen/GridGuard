@@ -233,9 +233,50 @@ def test_a_rerun_updates_in_place_and_never_deletes():
     assert plan.not_observed == ["S-015"], "the old event stays; a person sees it in the run's summary"
 
 
-def test_an_event_an_explainer_settled_is_left_as_it_is():
-    evs = events.evaluate(line(), params(), "normal", NOW)
-    existing = existing_from(evs)
-    existing[("S-013", "terrain")]["state"] = "explained"
-    plan = events.plan_writes(existing, evs)
-    assert plan.kept_explained == ["S-013"] and plan.updates == [] and plan.inserts == []
+def with_verdicts(spans: list[events.SpanInput], verdicts: dict[str, events.Verdict]) -> list[events.SpanInput]:
+    from dataclasses import replace
+
+    return [replace(s, verdict=verdicts.get(s.span_id)) for s in spans]
+
+
+def test_an_explained_change_is_in_no_queue_and_asks_for_nothing():
+    spans = with_verdicts(line(), {"S-020": events.Verdict(True, 77)})
+    evs = by_span(events.evaluate(spans, params(capacity_hybrid=2), "normal", NOW))
+    e = evs["S-020"]
+    assert (e.state, e.queue, e.recommended_action, e.action_costs) == ("explained", "none", None, None)
+    assert e.exp_id == 77 and e.explanation_rejected == () and e.wait_free_until is None
+    assert e.p == pytest.approx(1 / 20) and e.score is not None, "what was measured stays on the event"
+    assert evs["S-019"].p == pytest.approx(2 / 20), "an explained change is still a change in the baseline"
+
+
+def test_a_rejected_claim_stays_on_the_unexplained_event_with_its_reason():
+    spans = with_verdicts(line(), {"S-015": events.Verdict(False, 78, ("wider_than_declared",)),
+                                   "S-016": events.Verdict(False, None)})
+    evs = by_span(events.evaluate(spans, params(), "normal", NOW))
+    assert evs["S-015"].state == "unexplained" and evs["S-015"].queue == "maintenance"
+    assert (evs["S-015"].exp_id, evs["S-015"].explanation_rejected) == (78, ("wider_than_declared",))
+    assert (evs["S-016"].exp_id, evs["S-016"].explanation_rejected) == (None, ())
+
+
+def test_an_image_is_shared_only_among_the_changes_still_unexplained():
+    # Ten residuals within one 5 km image: an image first. With nine of them explained, the alarm is alone: a visit.
+    explained = {f"S-{i:03d}": events.Verdict(True, i) for i in range(11, 20)}
+    evs = by_span(events.evaluate(with_verdicts(line(), explained), params(capacity_hybrid=2), "normal", NOW))
+    assert evs["S-020"].queue == "hybrid" and evs["S-020"].recommended_action == "visit"
+
+
+def test_an_unchecked_span_carries_no_explanation():
+    spans = with_verdicts(line() + [span(21, checked=False)], {"S-021": events.Verdict(True, 5)})
+    e = by_span(events.evaluate(spans, params(), "normal", NOW))["S-021"]
+    assert (e.state, e.exp_id, e.explanation_rejected) == ("unchecked", None, ())
+
+
+def test_an_explanation_that_arrives_later_updates_the_event_in_place():
+    before = events.evaluate(line(), params(), "normal", NOW)
+    existing = existing_from(before)
+    after = events.evaluate(with_verdicts(line(), {"S-013": events.Verdict(True, 9)}), params(), "normal", NOW)
+    plan = events.plan_writes(existing, after)
+    assert plan.inserts == [] and [e.span_id for _, e in plan.updates] == ["S-013"]
+    # And when the explainer is withdrawn, the event goes back to unexplained the same way.
+    back = events.plan_writes(existing_from(after), before)
+    assert [e.span_id for _, e in back.updates] == ["S-013"] and back.updates[0][1].state == "unexplained"

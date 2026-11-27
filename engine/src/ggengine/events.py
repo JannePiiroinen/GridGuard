@@ -6,8 +6,9 @@ Deterministic: the same observations, parameters and `now` give the same events 
 
 - A span whose layer could not be checked is `unchecked` and never reads as a pass. So is a span whose
   corridor is mostly water, whatever was measured on the rest of it.
-- A checked span with a change is `unexplained` until the explainers run (P-4, P-7); a checked span with
-  no change gets no event.
+- A checked span with a change is `explained` when the explainers' claim holds (explainers.py) and
+  `unexplained` otherwise, with the reason when a claim was rejected; a checked span with no change gets
+  no event. An explained change keeps its probability and score but is in no queue and asks for no action.
 - A source's probability is the share of the line's checked spans whose change is at least as large,
   the score is the sum of ln(1 / p) over the sources that checked the span, and the hybrid queue's
   threshold tau comes from N * P(S >= tau) <= C_a for that number of sources. The event's p is the chance
@@ -35,8 +36,8 @@ LEVELS = ("normal", "disturbance", "exceptional")
 ACTIONS = ("wait_free", "image", "visit")
 
 # The fields of an event the engine owns; a rerun updates a row only when one of them differs.
-OWNED = ("obs_id", "state", "p", "score", "queue", "level", "recommended_action", "action_costs",
-         "wait_free_until", "wait_delay_h")
+OWNED = ("obs_id", "state", "exp_id", "explanation_rejected", "p", "score", "queue", "level", "recommended_action",
+         "action_costs", "wait_free_until", "wait_delay_h")
 
 # A span exactly at the threshold is let through, also when rounding puts its score a hair under it. Spans
 # that tie at the threshold all pass, so the hybrid queue can exceed its capacity by the size of the tie.
@@ -98,6 +99,15 @@ class Confirmation:
 
 
 @dataclass(frozen=True)
+class Verdict:
+    """What the explainers say about the span's change; explainers.py decides it, with its reasons."""
+
+    explained: bool
+    exp_id: int | None  # the explainer named on the event: the one that explains, or the one rejected
+    rejected: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class SpanInput:
     """One span's newest observation of a layer, with what the decision needs from the span."""
 
@@ -113,6 +123,7 @@ class SpanInput:
     y: float
     confirmations: tuple[Confirmation, ...] = ()
     water_share: float | None = None  # of the corridor, from the terrain (P-3); None when not measured
+    verdict: Verdict | None = None  # None until the explainers have run
 
     @property
     def seen(self) -> bool:
@@ -134,6 +145,8 @@ class Event:
     action_costs: dict | None
     wait_free_until: datetime | None
     wait_delay_h: float | None
+    exp_id: int | None = None
+    explanation_rejected: tuple[str, ...] = ()
 
     def owned(self) -> dict:
         return {name: getattr(self, name) for name in OWNED}
@@ -205,7 +218,10 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
         queue = "hybrid" if over else "maintenance"
         scored[s.span_id] = (round(false_alarm_tail(score, sources), 6), round(score, 4), queue)
 
-    residuals = [s for s in checked if s.span_id in scored]
+    def explained(s: SpanInput) -> bool:
+        return s.verdict is not None and s.verdict.explained
+
+    residuals = [s for s in checked if s.span_id in scored and not explained(s)]
     half = params.image_footprint_m / 2
     out = []
     for s in sorted(spans, key=lambda s: s.span_id):
@@ -224,6 +240,9 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
         if not s.seen:
             state, p, score, queue = "unchecked", None, None, "none"
             action = "wait_free" if known_at else None
+        elif explained(s):
+            state, queue, action, costs = "explained", "none", None, None
+            p, score, _ = scored[s.span_id]
         else:
             state = "unexplained"
             p, score, queue = scored[s.span_id]
@@ -233,8 +252,10 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
             else:
                 action = "wait_free" if known_at else "visit"
         waiting = action == "wait_free"
+        named = s.verdict if s.verdict is not None and state != "unchecked" else None
         out.append(Event(s.span_id, s.obs_id, s.layer, state, p, score, queue, level, action, costs,
-                         known_at if waiting else None, wait_h if waiting else None))
+                         known_at if waiting else None, wait_h if waiting else None,
+                         named.exp_id if named else None, named.rejected if named else ()))
     return out
 
 
@@ -245,13 +266,12 @@ class Plan:
     inserts: list[Event]
     updates: list[tuple[int, Event]]  # (event_id, the new values)
     unchanged: int
-    kept_explained: list[str]  # spans whose event an explainer already settled; left as it is
     not_observed: list[str]  # spans with an event whose change this run no longer sees; left as it is
 
 
 def plan_writes(existing: dict[tuple[str, str], dict], desired: Sequence[Event]) -> Plan:
     """Compares the engine's events in the database, keyed by (span_id, layer), with this run's."""
-    inserts, updates, unchanged, kept = [], [], 0, []
+    inserts, updates, unchanged = [], [], 0
     seen = set()
     for e in desired:
         key = (e.span_id, e.layer)
@@ -259,12 +279,9 @@ def plan_writes(existing: dict[tuple[str, str], dict], desired: Sequence[Event])
         row = existing.get(key)
         if row is None:
             inserts.append(e)
-        elif row["state"] == "explained":
-            kept.append(e.span_id)
         elif all(row[name] == value for name, value in e.owned().items()):
             unchanged += 1
         else:
             updates.append((row["event_id"], e))
-    gone = sorted(span_id for (span_id, layer), row in existing.items()
-                  if (span_id, layer) not in seen and row["state"] != "explained")
-    return Plan(inserts, updates, unchanged, sorted(kept), gone)
+    gone = sorted(span_id for (span_id, layer) in existing if (span_id, layer) not in seen)
+    return Plan(inserts, updates, unchanged, gone)

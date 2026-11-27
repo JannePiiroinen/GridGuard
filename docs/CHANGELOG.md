@@ -55,6 +55,18 @@ and each session writes only under its own.
   ground is more common (about 12% of the changed pixels), so the check matters when the rate is measured there
   (P-4). A rerun wrote nothing; `ledger_verify()` checked 319 links, none bad. 5 new unit tests, 87 in all.
 
+- Five explorations on false alarms started at about 00:50 as separate sessions (Claude Opus 5.5 asked for), because
+  the thread had built the chain but not yet attacked the number that matters: 62 unexplained spans a year on 44 km
+  with open data only, about 140 per 100 km a year, where Petri's yardstick is that 150 things to check on 1,500 km
+  is already too many. Each session is read-only towards the repository and the database (a connection that refuses
+  writes), posts nowhere, and leaves a report with numbers and test cases under `data/raw/explore/night2/` (ignored
+  by git): (1) each pixel's own history as the Sentinel-2 normal and the rule's alarm rate in ordinary years,
+  (2) the kind of change, so that routine clearing is batched and earthworks or a new object reach a person,
+  (3) cases instead of spans, and a run of clearing along the line told apart from an isolated change, (4) further
+  open registers as explainers, in the corridor and beside it, (5) a label sheet for a person to say what the 73
+  changes are, and a sensitivity table of the simple levers. Their code is exploration: the engine's rules are
+  written from the reports in the morning, with tests.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

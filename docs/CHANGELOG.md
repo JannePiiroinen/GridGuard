@@ -48,6 +48,15 @@ and each session writes only under its own.
   kind (`true_colour`, `radar_vh`), role (`before`, `after`), the period, the footprint, the PNG (signature
   checked, at most 2 MB) and its SHA-256 computed by the database; deleted with the event, not in the ledger.
   6 new database tests, 36 in all, pass on `imresamu/postgis:17-3.6`.
+- P-8, first part: `gg-layers s1-plans` reads ESA's published Sentinel-1 acquisition plans (KML, the page from
+  `GG_S1_PLANS_PAGE`). Per satellite it takes the newest file issued by now, keeps only IW acquisitions and counts
+  one for a span only when its footprint, shrunk by 2 km, covers the span's whole corridor, because the KML gives a
+  long datatake as a few corners. It writes `span.next_free_pass_at` and `next_free_pass_mission`. Measured on
+  27.11. at 19:25 UTC from the plans of Sentinel-1C (issued 26.11.) and 1D (issued 27.11.), 2161 IW
+  acquisitions: no planned pass touches the line before Mon 30.11. 04:45 UTC (1D, relative orbit 51), which covers
+  all 131 spans, so the free wait is 57.3 h for every span. 9 passes over the line until 17.12., 8 of them over
+  the whole line (median gap 23.9 h, longest about 4.5 days, 2.-7.12. and 7.-12.12.). One pass (30.11. 15:55, orbit 58)
+  covers the line without the margin but only 57 spans with it, as designed. 4 new unit tests, 21 in all.
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.

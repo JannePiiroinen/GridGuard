@@ -70,6 +70,13 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers s2)
    ```
 
+   Each span's next free Sentinel-1 pass comes from ESA's published acquisition plans
+   (`GG_S1_PLANS_PAGE` in `.env`, no key):
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1-plans)
+   ```
+
 3. Add the simulated events for the UI, each marked as simulated, on top of the loaded line. The seeds
    need the spans and say so if they are missing.
 
@@ -97,6 +104,7 @@ layers.
 - © Maanmittauslaitos (National Land Survey of Finland), CC BY 4.0.
 - © OpenStreetMap contributors, ODbL: identifies the demo line and its voltage (the tower positions are
   MML's).
+- Sentinel-1 acquisition plans published by ESA for the Copernicus programme: each span's next free pass.
 - *Further sources are added as the engine uses them.*
 
 ## AI tools used

@@ -6,23 +6,25 @@
   "phaseName": "The event: code from Fri 27.11.2026 17:00",
   "updated": "2026-11-27",
   "state": {
-    "team": "Commit 1 (documentation prepared before the event, no code) is on main since 27.11. about 18:15; the repository is private. The data model and API contract are fixed (decision T35) in architecture.md. Decisions T1 to T35 and P1 to P5 are recorded. Janne's machine is a MacBook Pro M3 with 8 GB; his dry run passed; he works on Compose and the skeleton in his own branch. Waiting for Janne: his CDSE account and MML key, and his choices on line weather and the sharing dial. Waiting for Fingrid's mentors: the questions on the 2 x 2 x 1 m requirement and the disturbances that lead to a patrol.",
-    "petri": "MacBook Air (Apple Silicon, 8 GB of memory, zsh): git 2.54, gh 2.93 signed in, uv 0.13.7, Docker Desktop 29.5.3 (about 4 GB of memory given to it, which is the most this machine can spare), gitleaks 8.30.1, node 26. About 26 GB of disk free on 27.11.2026 (the explorations use about 6 GB in `~/gridguard-explore/`). Copernicus Data Space: account (26.11.), a Sentinel Hub OAuth client in `.env` (`CDSE_CLIENT_ID`, `CDSE_CLIENT_SECRET`), and an openEO login whose refresh token the openEO client stores. Used this month by 27.11. morning: about 1,400 Sentinel Hub PU by the night's explorations plus the evening's own measurements (free tier 10,000 a month) and about 130 openEO credits. No MML key yet. Database image `imresamu/postgis:17-3.6` (linux/arm64, PostgreSQL 17.7, PostGIS 3.6.1) pulled and smoke-tested on 27.11.2026. The exploration workspace `~/gridguard-explore/` (outside the repository, decision T21) holds seven reports A to G; nothing from it is copied into the repository.",
+    "team": "Friday evening, 27.11. about 22:20: the Friday 22:00 gate passed at about 19:45. On main: the schema and the ledger (T35), Docker Compose and the offline map, the demo line's 132 towers and 131 spans, seed rows (simulated), the event reasoning view, the control room's actions (table `action`, append-only and chained) with decision buttons and the field engineer's task list, the field engineer's phone view that works offline, the before and after comparison slider with real Sentinel-2 images from the engine (table `event_image`), the Sentinel-2 summer change per span, the Sentinel-1 monthly mosaics (fetched) and each span's next free Sentinel-1 pass. The hands-on demo path runs end to end for the three users of decision T36 (control room, ledger, phone, confirmation back). Decisions T1 to T36 and P1 to P5 are recorded; T36 is the core method after the team's talk with Fingrid's representative. The UI uses Fingrid's visual language without Fingrid's name or logo as a brand (to be checked with Fingrid's mentors before the stage). Open: Fingrid's answers on the 2 x 2 x 1 m requirement, its own work list and the visit cost are not yet in the thread; the precision limit is covered only by the paid rung and corner reflectors on the roadmap; Timo decides the pilot mention.",
+    "petri": "MacBook Air (Apple Silicon, 8 GB of memory, zsh): git 2.54, gh 2.93 signed in, uv 0.13.7, Docker Desktop 29.5.3 (about 4 GB of memory given to it), gitleaks 8.30.1, node 26. Copernicus Data Space: account, a Sentinel Hub OAuth client in `.env` (`CDSE_CLIENT_ID`, `CDSE_CLIENT_SECRET`) and an openEO login. `.env` does not yet hold the public endpoints `GG_CDSE_TOKEN_URL`, `GG_SH_PROCESS_URL` and `GG_S1_PLANS_PAGE` (passed inline on 27.11.; values in `.env.example`). Local development database: the container `gg-dev-db` (imresamu/postgis:17-3.6) on 127.0.0.1:55432 with migrations 001 to 004, Janne's seed rows 001 and 002, the grid, the Sentinel-2 observations, the next free passes and 10 real images; its connection string is passed inline, never written to `.env` or the repository (`docker inspect gg-dev-db` shows it). Raw data under `data/raw/`: MTK 2025 sheets, the OSM ways, Sentinel-2 summer medians 2025 and 2026 (NDMI tiles and true-colour images), 47 Sentinel-1 monthly mosaics (126 MB) and the current Sentinel-1C and 1D plans. The exploration workspace `~/gridguard-explore/` (outside the repository, decision T21) is not copied in.",
     "janne": "MacBook Pro M3, 8 GB (27.11.2026), Docker Desktop 27.3.1 (Compose 2.30.3). Clone and push dry run passed on 27.11. The Compose skeleton (db with PostGIS, api with /health, web with the dark map) starts on this machine with docker compose up --build; branch janne/compose-skeleton."
   },
   "next_session": {
     "petri": {
-      "id": "fri-evening",
-      "name": "Friday evening: db/ migrations, lines and towers, the change layers",
+      "id": "sat-morning",
+      "name": "Saturday morning: events with a state on the map before the 13:00 full chain",
       "read_first": [
         "CLAUDE.md",
-        "docs/architecture.md (the contract, decision T35)",
-        "docs/DECISIONS.md (T30 to T35, P3 to P5)",
-        "docs/BACKLOG.md",
-        "Atlas: the thread since 27.11. 16:17 UTC"
+        "docs/BUILD_INFO.json (state.team, state.petri)",
+        "docs/BACKLOG.md (Petri: P-10 first)",
+        "docs/architecture.md (event, event_image, action; the seam)",
+        "docs/DECISIONS.md (T36, P3 to P5)",
+        "docs/LESSONS.md (the three newest)",
+        "Atlas: atlas_get_workspace first (huomiot, decision records), then the thread since 27.11. 20:16 UTC"
       ],
-      "scope": "S-2 with Janne as agreed in the thread (the migrations, the ledger_append function, the seed rows). Then P-1 (lines and towers: the MML topographic database through CSC Paituli; OSM way 33691045 as the fallback; spans with deterministic ids), P-2 (Sentinel-2 summer change and the Sentinel-1 monthly mosaics, P3), the Sentinel-1 acquisition plans for P-8, P-3 and P-4. Fingrid's answers on the detection requirement decide whether the coverage table comes in.",
-      "gate": "Roadmap gate Fri 22:00: lines and spans on the map, the Sentinel-2 summer change and the Sentinel-1 monthly mosaics fetched (P3)."
+      "scope": "In order: (1) P-10, events from the observations with a state, queue and score, written in place and never deleted, `action_costs` with `wait_free` from the next free pass plus the data's delay, then `gg-layers images` for the engine's events; (2) P-2, the Sentinel-1 per-pixel normal from the 47 monthly mosaics and the season-signed score per span; (3) P-3, terrain per span. Afternoon: P-4 and P-7, the explainers and their consistency check. Add the three public endpoints to `.env` before the first run. Record Fingrid's answers in the thread as \"Vastaus:\" lines when Petri gives them.",
+      "gate": "Roadmap gate Sat 13:00: the first full chain on real data, a span's change becomes an event with a state on the map."
     },
     "janne": {
       "id": "fri-first-hour",

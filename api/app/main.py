@@ -121,11 +121,16 @@ EVENT_SQL = """
            e.action_costs, e.wait_free_until, e.wait_delay_h, e.created_at, e.simulated,
            s.criticality, s.criticality_simulated,
            o.source AS obs_source, o.t_end AS obs_t_end, o.magnitude, o.area_m2,
-           round((extract(epoch FROM now() - o.t_end) / 3600)::numeric, 1) AS data_age_h
+           round((extract(epoch FROM now() - o.t_end) / 3600)::numeric, 1) AS data_age_h,
+           la.action AS latest_action, la.set_by AS latest_action_by, la.set_at AS latest_action_at
     FROM event e
     JOIN span s USING (span_id)
     LEFT JOIN observation o ON o.obs_id = e.obs_id
     LEFT JOIN explainer x ON x.exp_id = e.exp_id
+    LEFT JOIN LATERAL (
+        SELECT a.action, a.set_by, a.set_at FROM action a
+        WHERE a.event_id = e.event_id ORDER BY a.set_at DESC, a.action_id DESC LIMIT 1
+    ) la ON true
 """
 
 
@@ -262,6 +267,16 @@ def event_detail(event_id: int) -> dict:
         {"id": event_id},
     )
 
+    actions = query(
+        """
+        SELECT a.action_id, a.action, a.set_by, a.set_at, a.reason, a.level, a.simulated, l.seq AS ledger_seq
+        FROM action a
+        LEFT JOIN ledger l ON l.kind = 'action' AND l.ref_id = a.action_id::text
+        WHERE a.event_id = %(id)s ORDER BY a.set_at DESC, a.action_id DESC
+        """,
+        {"id": event_id},
+    )
+
     link = query(
         """
         SELECT seq, hash, created_at FROM ledger
@@ -276,8 +291,46 @@ def event_detail(event_id: int) -> dict:
         "observation": observation,
         "explainers": [{k: json_value(v) for k, v in x.items()} for x in explainers],
         "field_reports": [{k: json_value(v) for k, v in r.items()} for r in reports],
+        "actions": [{k: json_value(v) for k, v in r.items()} for r in actions],
         "ledger": {k: json_value(v) for k, v in link[0].items()} if link else None,
     }
+
+
+class ActionIn(BaseModel):
+    action: Literal["route", "order_image", "dispatch", "wait_free"]
+    set_by: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    reason: str | None = Field(None, max_length=2000)
+
+
+@app.post("/events/{event_id}/action", status_code=201)
+def post_action(event_id: int, body: ActionIn) -> dict:
+    """A person's decision for an event, appended to `action` and chained in the ledger. It is decided
+    under the readiness level in force now; a changed mind is a new action."""
+    try:
+        with connect() as conn:
+            with conn.transaction():
+                event = conn.execute(
+                    "SELECT simulated FROM event WHERE event_id = %(id)s", {"id": event_id}
+                ).fetchone()
+                if not event:
+                    raise HTTPException(status_code=404, detail="no such event")
+                row = conn.execute(
+                    """
+                    INSERT INTO action (event_id, action, set_by, reason, level, simulated)
+                    VALUES (%(id)s, %(action)s, %(set_by)s, %(reason)s,
+                            coalesce((SELECT level FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1), 'normal'),
+                            %(simulated)s)
+                    RETURNING action_id, event_id, action, set_by, set_at, reason, level, simulated
+                    """,
+                    {"id": event_id, "action": body.action, "set_by": body.set_by.strip(),
+                     "reason": (body.reason or "").strip() or None, "simulated": event["simulated"]},
+                ).fetchone()
+                seq = conn.execute(
+                    "SELECT seq FROM ledger WHERE kind = 'action' AND ref_id = %(r)s", {"r": str(row["action_id"])}
+                ).fetchone()
+    except psycopg.OperationalError:
+        raise HTTPException(status_code=503, detail="database unavailable") from None
+    return {**{k: json_value(v) for k, v in row.items()}, "ledger_seq": seq["seq"] if seq else None}
 
 
 # ---- The field ---------------------------------------------------------------------------------
@@ -285,6 +338,7 @@ def event_detail(event_id: int) -> dict:
 TASK_SQL = f"""
     SELECT e.event_id, e.span_id, e.state, e.queue, e.recommended_action, e.explanation_rejected,
            e.simulated, x.kind AS exp_kind, o.area_m2,
+           la.action AS latest_action, la.set_by AS latest_action_by, la.set_at AS latest_action_at,
            s.tower_a, s.tower_b, s.walk_min_from_road, s.wet_ground,
            {geojson('s.geom')} AS span_geom,
            {geojson('o.geom')} AS change_geom,
@@ -296,6 +350,10 @@ TASK_SQL = f"""
     JOIN tower tb ON tb.tower_id = s.tower_b
     LEFT JOIN observation o ON o.obs_id = e.obs_id
     LEFT JOIN explainer x ON x.exp_id = e.exp_id
+    LEFT JOIN LATERAL (
+        SELECT a.action, a.set_by, a.set_at FROM action a
+        WHERE a.event_id = e.event_id ORDER BY a.set_at DESC, a.action_id DESC LIMIT 1
+    ) la ON true
 """
 
 
@@ -312,15 +370,12 @@ def task_text(row: dict) -> str:
 
 @app.get("/tasks")
 def tasks() -> list[dict]:
-    """The field engineer's tasks: only the place, the towers and what to check.
-
-    Until actions are stored (a contract change asked of Petri), a task is an unexplained event whose
-    recommended action is a visit or that sits in the hybrid queue.
-    """
+    """The field engineer's tasks: the events whose latest action is route or dispatch, each with only
+    the place, the towers and what to check. A crew sent now comes before one added to a route."""
     rows = query(
         TASK_SQL + """
-        WHERE e.state = 'unexplained' AND (e.recommended_action = 'visit' OR e.queue = 'hybrid')
-        ORDER BY e.score DESC NULLS LAST, e.event_id
+        WHERE la.action IN ('dispatch', 'route')
+        ORDER BY (la.action = 'dispatch') DESC, la.set_at, e.event_id
         """
     )
     return [
@@ -331,6 +386,8 @@ def tasks() -> list[dict]:
             "span_geom": r["span_geom"], "change_geom": r["change_geom"],
             "area_m2": r["area_m2"], "walk_min_from_road": json_value(r["walk_min_from_road"]),
             "wet_ground": r["wet_ground"], "check": task_text(r),
+            "action": r["latest_action"], "sent_by": r["latest_action_by"],
+            "sent_at": json_value(r["latest_action_at"]),
         }
         for r in rows
     ]

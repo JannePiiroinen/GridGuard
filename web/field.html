@@ -210,7 +210,7 @@
       $("tasks-age").textContent = tasks.at ? `List from ${time(tasks.at)}${reachable ? "" : " (kept on this phone)"}` : "No list on this phone yet.";
       $("list-sim").hidden = !tasks.items.some((t) => t.simulated);
       if (!tasks.items.length) {
-        $("tasks").innerHTML = `<p class="empty">${tasks.at ? "No tasks right now." : "Connect once to load today's tasks."}</p>`;
+        $("tasks").innerHTML = `<p class="empty">${tasks.at ? "No tasks right now. The control room sends them." : "Connect once to load today's tasks."}</p>`;
         return;
       }
       $("tasks").innerHTML = tasks.items.map((t, i) => {
@@ -219,6 +219,7 @@
           <span class="task-head"><span class="tag">${i + 1}</span><b>Between ${esc(t.tower_a)} and ${esc(t.tower_b)}</b>
             ${r ? `<span class="done-mark">${esc(RESULT[r.body.result])}</span>` : ""}</span>
           <span class="sub">Span <span class="mono">${esc(t.span_id)}</span>${t.area_m2 ? ` · ${(t.area_m2 / 10000).toFixed(2)} ha` : ""}${t.simulated ? ' · <span class="sim">SIMULATED</span>' : ""}</span>
+          <span class="sub">${t.action === "dispatch" ? "Go now" : "On your route"} · sent by ${esc(t.sent_by)} at ${time(t.sent_at)}</span>
         </button>`;
       }).join("");
       $("tasks").querySelectorAll(".task").forEach((b) => b.addEventListener("click", () => openTask(tasks.items[+b.dataset.i], +b.dataset.i)));
@@ -242,6 +243,7 @@
       $("task-title").textContent = `Check between ${t.tower_a} and ${t.tower_b}`;
       $("task-check").textContent = t.check;
       $("task-access").textContent = [
+        `${t.action === "dispatch" ? "Go now" : "On your route"}: sent by ${t.sent_by} at ${time(t.sent_at)}`,
         t.walk_min_from_road != null ? `About ${Math.round(t.walk_min_from_road)} min walk from the road` : null,
         t.wet_ground ? "Wet ground or bog" : null,
       ].filter(Boolean).join(" · ");

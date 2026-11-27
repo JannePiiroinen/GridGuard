@@ -47,3 +47,22 @@ def test_report_refuses_values_outside_the_contract(field, value):
 def test_report_refuses_unknown_osnma_state():
     with pytest.raises(ValidationError):
         FieldReportIn(**BASE, position_quality={"osnma": "trusted"})
+
+
+from app.main import ActionIn  # noqa: E402
+
+
+@pytest.mark.parametrize("action", ["route", "order_image", "dispatch", "wait_free"])
+def test_action_accepts_the_contract_actions(action):
+    assert ActionIn(action=action, set_by="planner").action == action
+
+
+@pytest.mark.parametrize("body", [
+    {"action": "ignore", "set_by": "planner"},
+    {"action": "dispatch", "set_by": ""},
+    {"action": "dispatch", "set_by": "   "},
+    {"action": "dispatch"},
+])
+def test_action_needs_a_contract_action_and_a_person(body):
+    with pytest.raises(ValidationError):
+        ActionIn(**body)

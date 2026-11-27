@@ -53,6 +53,22 @@
     .option .price { font-family: var(--mono); font-weight: 500; font-size: 20px; }
     .option .sub { font-size: 12px; color: var(--muted); }
     .rec { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: var(--sim); text-transform: uppercase; }
+    .option .act { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .act button { min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+      color: var(--text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 10px; }
+    .act button:hover:not(:disabled), .act button:focus-visible { border-color: var(--text); outline: none; }
+    .option.recommended .act button { background: var(--unexplained); border-color: var(--unexplained); color: #ffffff; }
+    .act button:disabled { opacity: 0.5; cursor: default; }
+    .decide { display: grid; grid-template-columns: minmax(140px, 1fr) 2fr; gap: 10px; }
+    .decide label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    .decide input { min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+      color: var(--text); font: inherit; padding: 0 10px; }
+    @media (max-width: 560px) { .decide { grid-template-columns: 1fr; } }
+    .decision { padding: 12px 14px; border-radius: var(--radius); background: #e6f4ec; border: 1px solid #9fd3b4;
+      color: #1d6b40; font-size: 14px; }
+    .decision.none { background: var(--bg); border-color: var(--line); color: var(--muted); }
+    .history { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+    .form-error { color: var(--bad); font-size: 13px; margin: 0; }
 
     .request { margin: 0; font-size: 16px; line-height: 1.55; }
     .request-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted);
@@ -119,8 +135,15 @@
 
       <section class="box wide">
         <h2>Options</h2>
+        <div class="decision none" id="decision" role="status" aria-live="polite">No decision yet.</div>
+        <div class="decide" id="decide">
+          <label>Decided by<input id="decided-by" autocomplete="name" maxlength="80" placeholder="Your name"></label>
+          <label>Why (optional)<input id="decided-why" maxlength="2000" placeholder="For the log"></label>
+        </div>
         <div class="options" id="options"></div>
+        <p class="form-error" id="form-error" hidden></p>
         <p class="note" id="options-note"></p>
+        <ul class="history" id="history"></ul>
       </section>
     </div>
 
@@ -231,24 +254,9 @@
       $("why").innerHTML = why.map(([icon, title, sub]) =>
         `<div class="why-item">${icon}<div><b>${title}</b><div class="sub">${sub}</div></div></div>`).join("");
 
-      // Options
-      const costs = e.action_costs || {};
-      $("options").hidden = !e.recommended_action;
-      $("options").innerHTML = ACTIONS.map(([key, label, sub]) => {
-        const c = costs[key];
-        const recommended = e.recommended_action === key;
-        const delay = c && c.delay_h != null ? `known in ${fmtHours(c.delay_h)}` : "";
-        return `<div class="option${recommended ? " recommended" : ""}">
-          ${recommended ? '<span class="rec">Recommended</span>' : ""}
-          <b>${label}</b><span class="price">${c ? fmtEur(c.eur) : "–"}</span>
-          <span class="sub">${delay}${delay ? " · " : ""}${sub}</span></div>`;
-      }).join("");
-      const freeLook = s.next_free_pass_at ? `Next free look: ${esc(s.next_free_pass_mission)} ${fmtTime(s.next_free_pass_at)}.` :
-        e.wait_free_until ? `Waiting for the free look until ${fmtTime(e.wait_free_until)}.` : "";
-      $("options-note").innerHTML = e.recommended_action
-        ? `${freeLook} Prices are estimates until the operator gives its own${sim(e.simulated)}. A person decides.`
-        : e.state === "unchecked" ? "No action is recommended yet: the span stays unchecked until the next free look can see it. A person may still send a crew."
-        : "No action is needed: the change is explained.";
+      // Options and the decision
+      current = d;
+      renderDecision(d);
 
       // Request text: a fixed template filled from the event
       const area = o && o.area_m2 != null ? `about ${(o.area_m2 / 10000).toFixed(2)} ha` : "a change";
@@ -287,6 +295,85 @@
 
       $("page").hidden = false;
       drawMini(d);
+    }
+
+    // ---- Options and the person's decision ----
+    const ACTION_DONE = {
+      wait_free: "Waiting for the free look", order_image: "Image ordered",
+      route: "Added to a planned route", dispatch: "Crew sent",
+    };
+    const BUTTONS = {
+      wait_free: [["wait_free", "Wait for the free look"]],
+      image: [["order_image", "Order the image"]],
+      visit: [["route", "Add to a planned route"], ["dispatch", "Send a crew now"]],
+    };
+    let current = null;
+    try { $("decided-by").value = localStorage.getItem("gg.planner") || ""; } catch {}
+
+    function renderDecision(d) {
+      const e = d.event, s = d.span;
+      const costs = e.action_costs || {};
+      const decidable = e.state !== "explained";
+      $("decide").hidden = !decidable;
+      $("options").hidden = !decidable;
+      $("options").innerHTML = ACTIONS.map(([key, label, sub]) => {
+        const c = costs[key];
+        const recommended = e.recommended_action === key;
+        const delay = c && c.delay_h != null ? `known in ${fmtHours(c.delay_h)}` : "";
+        const buttons = BUTTONS[key].map(([action, text]) => `<button type="button" data-action="${action}">${text}</button>`).join("");
+        return `<div class="option${recommended ? " recommended" : ""}">
+          ${recommended ? '<span class="rec">Recommended</span>' : ""}
+          <b>${label}</b><span class="price">${c ? fmtEur(c.eur) : "–"}</span>
+          <span class="sub">${delay}${delay ? " · " : ""}${sub}</span>
+          <div class="act">${buttons}</div></div>`;
+      }).join("");
+      $("options").querySelectorAll("button[data-action]").forEach((b) =>
+        b.addEventListener("click", () => decide(b.dataset.action)));
+
+      const freeLook = s.next_free_pass_at ? `Next free look: ${esc(s.next_free_pass_mission)} ${fmtTime(s.next_free_pass_at)}.` :
+        e.wait_free_until ? `Waiting for the free look until ${fmtTime(e.wait_free_until)}.` : "";
+      $("options-note").innerHTML = e.state === "explained" ? "No action is needed: the change is explained."
+        : e.recommended_action ? `${freeLook} Prices are estimates until the operator gives its own${sim(e.simulated)}. A person decides; every decision is kept in the log.`
+        : "No action is recommended yet: the span stays unchecked until the next free look can see it. A person may still decide.";
+
+      const latest = d.actions[0];
+      $("decision").className = `decision${latest ? "" : " none"}`;
+      $("decision").innerHTML = latest
+        ? `<b>${esc(ACTION_DONE[latest.action] || latest.action)}</b> by ${esc(latest.set_by)} at ${fmtTime(latest.set_at)}`
+          + `${latest.reason ? `: ${esc(latest.reason)}` : ""}${latest.ledger_seq ? ` · ledger #${esc(latest.ledger_seq)}` : ""}${sim(latest.simulated)}`
+        : "No decision yet.";
+      $("history").innerHTML = d.actions.slice(1).map((a) =>
+        `<li>Earlier: ${esc(ACTION_DONE[a.action] || a.action)} by ${esc(a.set_by)} at ${fmtTime(a.set_at)}${a.ledger_seq ? ` · ledger #${esc(a.ledger_seq)}` : ""}</li>`).join("");
+    }
+
+    async function decide(action) {
+      const by = $("decided-by").value.trim();
+      const err = $("form-error");
+      if (!by) {
+        err.textContent = "Write your name first: every decision is logged with who made it.";
+        err.hidden = false;
+        $("decided-by").focus();
+        return;
+      }
+      err.hidden = true;
+      try { localStorage.setItem("gg.planner", by); } catch {}
+      const buttons = $("options").querySelectorAll("button");
+      buttons.forEach((b) => (b.disabled = true));
+      try {
+        const res = await fetch(`${API_URL}/events/${current.event.event_id}/action`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({ action, set_by: by, reason: $("decided-why").value.trim() || null }),
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `The service answered ${res.status}.`);
+        $("decided-why").value = "";
+        const fresh = await fetch(`${API_URL}/events/${current.event.event_id}`, { signal: AbortSignal.timeout(8000) });
+        current = await fresh.json();
+        renderDecision(current);
+      } catch (e) {
+        err.textContent = typeof e.message === "string" && e.message ? `Not saved: ${e.message}` : "Not saved: no connection to the service.";
+        err.hidden = false;
+        buttons.forEach((b) => (b.disabled = false));
+      }
     }
 
     // ---- The small map: span, corridor, reference strip, change, explainers ----

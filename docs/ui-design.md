@@ -63,8 +63,9 @@ The base map is CARTO's light Positron style; isolated, a plain pale ground.
 - The request text for the crew is composed from a fixed template and the event's fields; no
   language model writes it.
 - At the bottom: the ledger head that covers the event.
-- Not yet: the action buttons. `POST /events/{id}/action` needs a place to store the action and a
-  ledger kind for it, a contract change agreed with Petri first.
+- The decision: the person writes their name (and why, if they want), then picks wait for the free
+  look, order the image, add to a planned route or send a crew now. The latest decision shows on top
+  with its ledger number; earlier ones stay listed. A dispatch or a route puts the task on the phone.
 
 ### 3. Field task (phone, offline)
 

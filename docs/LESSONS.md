@@ -5,6 +5,14 @@ elsewhere. Only lessons whose price was actually paid in this entry. A lesson th
 permanent rule moves into `CLAUDE.md`; the rules carried over from the earlier hackathons are already
 there.
 
+## A rebase after the push rewrites history someone may already hold (27.11.2026)
+
+`petri/grid-ingest` was pushed and had a pull request; to put it on top of the newly merged Compose
+skeleton it was rebased and pushed with `--force-with-lease`, which `CLAUDE.md` forbids because the
+history is the evidence of what was built at the event. Nothing was lost, but the branch's first
+pushed commits no longer exist on GitHub. **Rule:** rebase only a branch that has never been pushed;
+once it is on GitHub, take `origin/main` in with `git merge origin/main` and push normally.
+
 ## A login that keeps no refresh token cannot run unattended (26.11.2026)
 
 The first openEO coherence run used the device-code login, which stored no refresh token; the job

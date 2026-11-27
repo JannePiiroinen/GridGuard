@@ -18,6 +18,16 @@ and each session writes only under its own.
   need an explainer and no rejected reason, idempotent field reports, OSNMA states, the 16-byte alert.
   Added to the contract: `span.criticality_simulated`, and the ledger filled by triggers instead of
   calls from the engine and the API.
+- P-1 done: `engine/` (Python, uv) and `gg-grid`. OSM way 33691045 (tagged 400 kV, ref 1896) identifies the
+  demo line, because the MML topographic database does not record voltage (classes measured on sheet N4134L:
+  22311 high-voltage line; 22392 and 22394 its poles). Towers take the nearest MML pole within 12 m of an OSM
+  tower (the parallel 110 kV line runs 27-32 m west), else the OSM position; ordered by chainage from the south,
+  ids `T-001` to `T-132` and `S-001` to `S-131`. Measured on the real line: 44.16 km, 132 towers, 112 from MML
+  and 20 from OSM, no plate numbers in OSM (numbers are ordinals), 131 spans (median 338 m, max 571 m); corridor
+  (31 m from the 400 kV line or 25 m from the 110 kV line) 361 ha, reference strip (60-150 m) 678 ha, overlap
+  at most 0.2 m2. Floating-point overlay in GEOS returned the whole corridor as its intersection with the
+  reference strip on three spans; overlay on a 1 cm grid fixed it, and the engine now refuses an overlap over
+  1 m2. 9 unit tests. Downloads: nine MTK 2025 sheet halves (47 MB) and one Overpass query, under `data/raw/`.
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.

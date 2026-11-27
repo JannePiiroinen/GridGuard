@@ -29,6 +29,14 @@
     .status[data-state="offline"] .dot { background: var(--bad); }
     .status[data-state="online"] { color: var(--text); }
     #map { flex: 1; }
+    .maplibregl-popup-content { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+      border-radius: 6px; padding: 10px 12px; font: 13px/1.45 system-ui, -apple-system, sans-serif; }
+    .maplibregl-popup-tip { display: none; }
+    .popup h3 { margin: 0 0 6px; font-size: 14px; }
+    .popup dl { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 0; }
+    .popup dt { color: var(--muted); }
+    .popup dd { margin: 0; }
+    .sim { color: var(--warn); font-size: 12px; }
   </style>
 </head>
 <body>
@@ -70,7 +78,73 @@
         fitBoundsOptions: { padding: 20 },
       });
       window.gridguardMap.addControl(new maplibregl.NavigationControl(), "top-right");
+      window.gridguardMap.on("load", () => loadSpans(window.gridguardMap));
     });
+
+    const SPAN_COLOR = "#4FA3D9";
+    const SPAN_HOVER_COLOR = "#E6ECEF";
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      })[c]);
+    }
+
+    function spanPopup(p) {
+      const sim = (flag) => (flag ? ' <span class="sim">simulated</span>' : "");
+      const row = (label, value) => `<dt>${label}</dt><dd>${value}</dd>`;
+      return `<div class="popup"><h3>${escapeHtml(p.span_id)}${sim(p.simulated)}</h3><dl>`
+        + row("Towers", `${escapeHtml(p.tower_a)} to ${escapeHtml(p.tower_b)}`)
+        + row("Voltage", `${escapeHtml(p.voltage_kv)} kV`)
+        + row("Criticality", `${escapeHtml(p.criticality)}${sim(p.criticality_simulated)}`)
+        + `</dl></div>`;
+    }
+
+    async function loadSpans(map) {
+      let data;
+      try {
+        const res = await fetch(`${API_URL}/spans`, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw new Error(res.status);
+        data = await res.json();
+      } catch (err) {
+        console.warn("spans not loaded", err);
+        return;
+      }
+      if (!data.features.length) return;
+
+      map.addSource("spans", { type: "geojson", data, promoteId: "span_id" });
+      map.addLayer({
+        id: "spans",
+        type: "line",
+        source: "spans",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": ["case", ["boolean", ["feature-state", "hover"], false], SPAN_HOVER_COLOR, SPAN_COLOR],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2, 12, 4, 16, 7],
+        },
+      });
+
+      const bounds = new maplibregl.LngLatBounds();
+      for (const f of data.features) for (const c of f.geometry.coordinates) bounds.extend(c);
+      map.fitBounds(bounds, { padding: 60, duration: 0 });
+
+      let hovered = null;
+      const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, maxWidth: "280px" });
+      map.on("mousemove", "spans", (e) => {
+        const f = e.features[0];
+        if (hovered !== null) map.setFeatureState({ source: "spans", id: hovered }, { hover: false });
+        hovered = f.id;
+        map.setFeatureState({ source: "spans", id: hovered }, { hover: true });
+        map.getCanvas().style.cursor = "pointer";
+        popup.setLngLat(e.lngLat).setHTML(spanPopup(f.properties)).addTo(map);
+      });
+      map.on("mouseleave", "spans", () => {
+        if (hovered !== null) map.setFeatureState({ source: "spans", id: hovered }, { hover: false });
+        hovered = null;
+        map.getCanvas().style.cursor = "";
+        popup.remove();
+      });
+    }
 
     const statusEl = document.getElementById("status");
     const statusText = document.getElementById("status-text");

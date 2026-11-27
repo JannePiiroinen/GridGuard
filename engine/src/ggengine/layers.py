@@ -116,9 +116,14 @@ def span_change(zones: SpanZones, before: np.ndarray, after: np.ndarray, tf) -> 
     if ref_valid.any():
         residual -= float(np.nanmedian(delta[ref_valid]))
 
-    geom = None
-    if in_corridor.any():
-        polys = [shape(g) for g, v in shapes(in_corridor.astype(np.uint8), mask=in_corridor, transform=tf) if v == 1]
-        merged = _reproject(unary_union(polys), _TO_3067)
-        geom = merged if isinstance(merged, MultiPolygon) else MultiPolygon([merged])
-    return SpanChange(zones.span_id, True, valid_share, float(in_corridor.sum() * PIXEL_M2), residual, geom)
+    return SpanChange(zones.span_id, True, valid_share, float(in_corridor.sum() * PIXEL_M2), residual,
+                      pixels_geom(in_corridor, tf))
+
+
+def pixels_geom(pixels: np.ndarray, tf) -> MultiPolygon | None:
+    """The outline of the True pixels of a raster with affine transform `tf` (EPSG:32635), in EPSG:3067."""
+    if not pixels.any():
+        return None
+    polys = [shape(g) for g, v in shapes(pixels.astype(np.uint8), mask=pixels, transform=tf) if v == 1]
+    merged = _reproject(unary_union(polys), _TO_3067)
+    return merged if isinstance(merged, MultiPolygon) else MultiPolygon([merged])

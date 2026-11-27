@@ -83,6 +83,10 @@ def layers_main() -> None:
     s1 = sub.add_parser("s1-fetch", help="Sentinel-1 monthly mosaics for the whole line")
     s1.add_argument("--from-month", default="2022-11")
     s1.add_argument("--to-month", default="2026-10")
+    s1s = sub.add_parser("s1", help="Sentinel-1 season score per span from the fetched monthly mosaics, as observations")
+    s1s.add_argument("--before", type=int, default=2025, help="the Sentinel-2 summers that show where change was seen")
+    s1s.add_argument("--after", type=int, default=2026)
+    s1s.add_argument("--baseline-until", default="2025-08", help="the last month of each pixel's own normal")
     plans = sub.add_parser("s1-plans", help="each span's next free Sentinel-1 pass from ESA's published plans")
     plans.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
     images = sub.add_parser("images", help="true-colour summer images before and after for every unexplained event")
@@ -104,13 +108,14 @@ def layers_main() -> None:
         images_main(url, client, args.before, args.after)
         return
 
+    if args.cmd == "s1":
+        radar_main(url, zones, client, args.before, args.after, args.baseline_until)
+        return
+
     if args.cmd == "s1-fetch":
-        bounds = [z.zone.bounds for z in zones]
-        box = sentinel.Box.snapped(min(b[0] for b in bounds), min(b[1] for b in bounds),
-                                   max(b[2] for b in bounds), max(b[3] for b in bounds))
+        box, folder = mosaic_folder(zones)
         y, m = map(int, args.from_month.split("-"))
         y1, m1 = map(int, args.to_month.split("-"))
-        folder = RAW / "s1" / f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}"
         months = {}
         while (y, m) <= (y1, m1):
             path = sentinel.fetch_s1_month(client, box, y, m, folder / f"{y}-{m:02d}.tif")
@@ -122,19 +127,8 @@ def layers_main() -> None:
                           "months": len(months), "valid_share_by_month": months}, indent=2))
         return
 
-    # s2: tiles of six consecutive spans, each tile the snapped bounds of its spans' zones.
     results: list[layers.SpanChange] = []
-    for i in range(0, len(zones), 6):
-        chunk = zones[i:i + 6]
-        b = [z.zone.bounds for z in chunk]
-        box = sentinel.Box.snapped(min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b))
-        name = f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}.tif"
-        arrays, tf = [], None
-        for year in (args.before, args.after):
-            path = sentinel.fetch_s2_summer(client, box, year, RAW / "s2" / str(year) / name)
-            with rasterio.open(path) as ds:
-                arrays.append(ds.read())
-                tf = ds.transform
+    for chunk, arrays, tf in s2_tiles(zones, client, (args.before, args.after)):
         for z in chunk:
             results.append(layers.span_change(z, arrays[0], arrays[1], tf))
 
@@ -150,6 +144,169 @@ def layers_main() -> None:
         "spans_with_change": sum(1 for r in checked if r.changed_m2),
         "changed_ha_in_corridor": round(sum(r.changed_m2 or 0 for r in checked) / 10000, 2),
         "window": [t_start, t_end],
+    }, indent=2))
+
+
+def s2_tiles(zones, client, years):
+    """Yields (spans, one array per year, transform): Sentinel-2 summer tiles of six consecutive spans,
+    each tile the snapped bounds of its spans' zones, fetched once and cached."""
+    import rasterio
+
+    from . import sentinel
+
+    for i in range(0, len(zones), 6):
+        chunk = zones[i:i + 6]
+        b = [z.zone.bounds for z in chunk]
+        box = sentinel.Box.snapped(min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b))
+        name = f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}.tif"
+        arrays, tf = [], None
+        for year in years:
+            path = sentinel.fetch_s2_summer(client, box, year, RAW / "s2" / str(year) / name)
+            with rasterio.open(path) as ds:
+                arrays.append(ds.read())
+                tf = ds.transform
+        yield chunk, arrays, tf
+
+
+def mosaic_folder(zones):
+    """The box of the whole line's zones on the 20 m grid and the folder of its Sentinel-1 monthly mosaics."""
+    from . import sentinel
+
+    bounds = [z.zone.bounds for z in zones]
+    box = sentinel.Box.snapped(min(b[0] for b in bounds), min(b[1] for b in bounds),
+                               max(b[2] for b in bounds), max(b[3] for b in bounds))
+    return box, RAW / "s1" / f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}"
+
+
+def radar_main(url: str, zones, client, before: int, after: int, baseline_until: str) -> None:
+    """gg-layers s1: each span's Sentinel-1 season score from the monthly mosaics, written as observations (P-2)."""
+    import calendar
+
+    import numpy as np
+    import psycopg
+    import rasterio
+    from rasterio.features import geometry_mask
+
+    from . import layers, radar, sentinel
+    from .db import upsert_observations
+
+    _, folder = mosaic_folder(zones)
+    months, vv, vh, skipped, tf = [], [], [], [], None
+    for path in sorted(folder.glob("*.tif")):
+        with rasterio.open(path) as ds:
+            bands, tf = ds.read(), ds.transform
+        if np.isfinite(bands[1]).mean() < 0.5:
+            skipped.append(path.stem)  # a month not published yet is an empty mosaic
+            continue
+        year, month = map(int, path.stem.split("-"))
+        months.append((year, month))
+        vv.append(bands[0])
+        vh.append(bands[1])
+    if not months:
+        raise SystemExit("no Sentinel-1 mosaics under data/raw/s1; run gg-layers s1-fetch first")
+    by, bm = map(int, baseline_until.split("-"))
+    order = np.array([y * 12 + m for y, m in months])
+    month_of = np.array([m for _, m in months])
+    baseline = order <= by * 12 + bm
+    evaluated = [months[i] for i in np.flatnonzero(~baseline)]
+    if baseline.sum() < 24 or len(evaluated) < radar.MIN_MONTHS:
+        raise SystemExit(f"too few months: {int(baseline.sum())} in the baseline, {len(evaluated)} after it")
+
+    z = []
+    for stack in (np.stack(vv), np.stack(vh)):
+        normal, spread = radar.seasonal_normal(stack, month_of, baseline)
+        z.append(radar.anomalies(stack[~baseline], month_of[~baseline], normal, spread))
+    height, width = z[0].shape[1:]
+    z = np.concatenate(z).reshape(2 * len(evaluated), -1)
+    features = [f"{pol} {y}-{m:02d}" for pol in ("VV", "VH") for y, m in evaluated]
+
+    # Where the Sentinel-2 summer rule saw change and where it saw unchanged vegetation, on the same 20 m grid.
+    seen = np.zeros((height, width), dtype=bool)
+    stable = np.zeros((height, width), dtype=bool)
+    for _, arrays, t2 in s2_tiles(zones, client, (before, after)):
+        ch, valid, _ = layers.changed_pixels(arrays[0], arrays[1])
+        c0, r0 = int(round((t2.c - tf.c) / sentinel.GRID_M)), int(round((tf.f - t2.f) / sentinel.GRID_M))
+        h2, w2 = ch.shape
+        if c0 < 0 or r0 < 0 or r0 + h2 > height or c0 + w2 > width:
+            raise SystemExit("a Sentinel-2 tile lies outside the Sentinel-1 mosaic; fetch both for the same line")
+        seen[r0:r0 + h2, c0:c0 + w2] |= ch
+        stable[r0:r0 + h2, c0:c0 + w2] |= valid & ~ch & (arrays[0][1] >= layers.NDVI_BEFORE_MIN)
+    stable &= ~seen
+
+    def flat(geom) -> np.ndarray:
+        return np.flatnonzero(geometry_mask([geom], out_shape=(height, width), transform=tf, invert=True))
+
+    zone_px = [flat(zn.zone) for zn in zones]
+    corridor_px = [np.intersect1d(flat(zn.corridor), zone_px[i]) for i, zn in enumerate(zones)]
+    beside_px = [np.setdiff1d(zone_px[i], corridor_px[i]) for i in range(len(zones))]
+
+    def grid_of(px: np.ndarray) -> np.ndarray:
+        out = np.zeros(height * width, dtype=bool)
+        out[px] = True
+        return out.reshape(height, width)
+
+    changed = np.zeros((height, width), dtype=bool)  # the Sentinel-2 change as the patches its own rule keeps
+    for px in zone_px:
+        changed |= layers.drop_small_patches(seen, grid_of(px))
+
+    kinds = {
+        "corridor": radar.score_class(z, corridor_px, changed.ravel(), stable.ravel()),
+        "beside": radar.score_class(z, beside_px, changed.ravel(), stable.ravel()),
+    }
+
+    rows, flagged_m2, s2_changed_spans = [], {}, set()
+    for i, zn in enumerate(zones):
+        score = np.full(height * width, np.nan)
+        score[corridor_px[i]] = kinds["corridor"].scores[i]
+        score[beside_px[i]] = kinds["beside"].scores[i]
+        with np.errstate(invalid="ignore"):
+            over = (score >= radar.SCORE_THRESHOLD).reshape(height, width)
+        in_corridor = layers.drop_small_patches(over, grid_of(zone_px[i])) & grid_of(corridor_px[i])
+        own = kinds["corridor"].scores[i]
+        if changed.ravel()[corridor_px[i]].any():
+            s2_changed_spans.add(zn.span_id)
+        if len(own) == 0 or np.isfinite(own).mean() < radar.MIN_VALID_SHARE:
+            rows.append((zn.span_id, None, None, None))
+            continue
+        geom = layers.pixels_geom(in_corridor, tf)
+        flagged_m2[zn.span_id] = float(in_corridor.sum() * layers.PIXEL_M2)
+        rows.append((zn.span_id, float(np.nanmedian(own)), flagged_m2[zn.span_id], geom.wkt if geom else None))
+
+    (y0, m0), (y1, m1) = evaluated[0], evaluated[-1]
+    t_start, t_end = f"{y0}-{m0:02d}-01", f"{y1}-{m1:02d}-{calendar.monthrange(y1, m1)[1]}"
+    with psycopg.connect(url) as conn:
+        upsert_observations(conn, radar.S1_SOURCE, "terrain", t_start, t_end, rows)
+
+    def rates(k: radar.ClassScores) -> dict:
+        return {
+            "pixels_where_s2_saw_change": int(len(k.changed)),
+            "pixels_where_s2_saw_none": int(len(k.unchanged)),
+            "flagged_share_by_threshold": {
+                str(th): {"s2_change": round(float((k.changed >= th).mean()), 3) if len(k.changed) else None,
+                          "s2_none": round(float((k.unchanged >= th).mean()), 3) if len(k.unchanged) else None}
+                for th in (2.0, radar.SCORE_THRESHOLD, 3.0)
+            },
+            "strongest_weights": {features[j]: round(float(k.weights[j]), 2)
+                                  for j in np.argsort(-np.abs(k.weights))[:6] if k.weights[j] != 0},
+        }
+
+    checked = set(flagged_m2)
+    with_flag = {s for s, a in flagged_m2.items() if a > 0}
+    both, s2_only = with_flag & s2_changed_spans, (s2_changed_spans & checked) - with_flag
+    s1_only = with_flag - s2_changed_spans
+    print(json.dumps({
+        "mosaics": len(months), "skipped_empty": skipped,
+        "baseline_months": int(baseline.sum()), "evaluated": [f"{y}-{m:02d}" for y, m in evaluated],
+        "window": [t_start, t_end],
+        "spans": len(zones), "checked": len(checked), "unchecked": len(zones) - len(checked),
+        "threshold": radar.SCORE_THRESHOLD,
+        "spans_flagged_in_corridor": len(with_flag),
+        "flagged_ha_in_corridor": round(sum(flagged_m2.values()) / 10000, 2),
+        "against_sentinel2_per_span": {
+            "s2_change_and_radar": len(both), "s2_change_radar_silent": len(s2_only),
+            "radar_only": len(s1_only), "neither": len(checked - with_flag - s2_changed_spans),
+        },
+        "per_pixel_with_the_span_left_out": {name: rates(k) for name, k in kinds.items()},
     }, indent=2))
 
 
@@ -264,7 +421,7 @@ def events_main() -> None:
 
     import psycopg
 
-    from . import events, layers
+    from . import events, layers, radar
     from .db import read_engine_events, read_event_inputs, read_level, upsert_cost_params, write_events
 
     parser = argparse.ArgumentParser(prog="gg-events")
@@ -279,7 +436,7 @@ def events_main() -> None:
 
     with psycopg.connect(url) as conn:
         level = read_level(conn)
-        spans = read_event_inputs(conn, layers.S2_SOURCE)
+        spans = read_event_inputs(conn, layers.S2_SOURCE, (radar.S1_SOURCE,))
         if not spans:
             raise SystemExit("no observations in the database; run gg-layers s2 first")
         desired = events.evaluate(spans, params, level, now)
@@ -290,8 +447,13 @@ def events_main() -> None:
             write_events(conn, plan)
 
     checked = sum(s.checked for s in spans)
-    tau = events.threshold(checked, params.levels[level].capacity_hybrid) if checked else float("inf")
+    capacity = params.levels[level].capacity_hybrid
+    taus = {k: events.threshold(checked, capacity, layers=k) for k in (1, 2)} if checked else {}
     unexplained = [e for e in desired if e.state == "unexplained"]
+    by_span = {s.span_id: s for s in spans}
+    second_checked = sum(any(c.checked for c in s.confirmations) for s in spans)
+    confirmed = sorted(e.span_id for e in unexplained
+                       if any(c.checked and c.changed_m2 > 0 for c in by_span[e.span_id].confirmations))
     waits = sorted({e.action_costs["wait_free"]["delay_h"] for e in desired
                     if e.action_costs["wait_free"]["delay_h"] is not None})
     by_action: dict[str, int] = {}
@@ -301,9 +463,13 @@ def events_main() -> None:
         "now": now.isoformat(timespec="minutes"),
         "level": level,
         "source": layers.S2_SOURCE,
+        "confirming_source": radar.S1_SOURCE,
         "spans_observed": len(spans),
         "spans_checked": checked,
-        "hybrid_threshold_tau": round(tau, 3) if tau != float("inf") else None,
+        "spans_checked_by_the_confirming_source": second_checked,
+        "hybrid_threshold_tau": {f"{k}_source{'s' if k > 1 else ''}": round(t, 3)
+                                 for k, t in taus.items() if t != float("inf")},
+        "unexplained_confirmed_by_the_second_source": len(confirmed),
         "events": {
             "unexplained_hybrid": sum(e.queue == "hybrid" for e in unexplained),
             "unexplained_maintenance": sum(e.queue == "maintenance" for e in unexplained),

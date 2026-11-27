@@ -7,8 +7,14 @@ Deterministic: the same observations, parameters and `now` give the same events 
 - A span whose layer could not be checked is `unchecked` and never reads as a pass.
 - A checked span with a change is `unexplained` until the explainers run (P-4, P-7); a checked span with
   no change gets no event.
-- The layer's probability p is the share of the line's checked spans whose change is at least as large,
-  the score is ln(1 / p), and the hybrid queue's threshold tau comes from N * P(S >= tau) <= C_a.
+- A source's probability is the share of the line's checked spans whose change is at least as large,
+  the score is the sum of ln(1 / p) over the sources that checked the span, and the hybrid queue's
+  threshold tau comes from N * P(S >= tau) <= C_a for that number of sources. The event's p is the chance
+  of a score that high with no change (the Gamma tail, Fisher's way of combining independent sources).
+- A second source confirms, it does not raise: a span gets an event from its primary source (Sentinel-2
+  in the demo), and a confirming source that checked the span (Sentinel-1) adds its evidence. A span the
+  second source looked at and found quiet needs more from the first, so at `normal` an alarm takes two
+  sources that agree.
 - Waiting for the next free satellite look is always offered with what it costs in time: the pass from
   ESA's published plan plus the data's delay. It is the cheapest way to tell a lasting change from a
   passing one before anything is paid.
@@ -77,6 +83,16 @@ class Params:
 
 
 @dataclass(frozen=True)
+class Confirmation:
+    """A second source's newest observation of the same span."""
+
+    source: str
+    obs_id: int
+    checked: bool
+    changed_m2: float
+
+
+@dataclass(frozen=True)
 class SpanInput:
     """One span's newest observation of a layer, with what the decision needs from the span."""
 
@@ -90,6 +106,7 @@ class SpanInput:
     next_free_pass_at: datetime | None
     x: float  # the span's midpoint in EPSG:3067, for the residuals one image covers
     y: float
+    confirmations: tuple[Confirmation, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -155,18 +172,27 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
     lv = params.levels[level]
     checked = [s for s in spans if s.checked]
     baseline = [s.changed_m2 for s in checked]
-    tau = threshold(len(checked), lv.capacity_hybrid) if checked else math.inf
+    second: dict[str, list[float]] = {}  # each confirming source's own baseline: the spans it checked
+    for s in spans:
+        for c in s.confirmations:
+            if c.checked:
+                second.setdefault(c.source, []).append(c.changed_m2)
     c_mean = sum(s.criticality for s in spans) / len(spans) if spans else 1.0
 
     scored: dict[str, tuple[float, float, str]] = {}  # span_id -> (p, score, queue) of a residual
     for s in checked:
         if s.changed_m2 <= 0:
             continue
-        p = tail_probability(s.changed_m2, baseline)
-        score = math.log(1 / p)
+        score = math.log(1 / tail_probability(s.changed_m2, baseline))
+        sources = 1
+        for c in s.confirmations:
+            if c.checked:
+                score += math.log(1 / tail_probability(c.changed_m2, second[c.source]))
+                sources += 1
+        tau = threshold(len(checked), lv.capacity_hybrid, layers=sources)
         over = score + math.log(s.criticality / c_mean) >= tau - THRESHOLD_TOLERANCE
         queue = "hybrid" if over else "maintenance"
-        scored[s.span_id] = (round(p, 6), round(score, 4), queue)
+        scored[s.span_id] = (round(false_alarm_tail(score, sources), 6), round(score, 4), queue)
 
     residuals = [s for s in checked if s.span_id in scored]
     half = params.image_footprint_m / 2

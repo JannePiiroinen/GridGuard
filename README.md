@@ -51,6 +51,23 @@ docker compose up --build
 | `api` | http://localhost:8000/health | `{"status": "online", "db": true}` when the database answers |
 | `db` | `localhost:5432` | PostgreSQL 16 with PostGIS 3 |
 
+The map is empty until the demo line is in the database. With the stack running, in this order:
+
+1. Load the demo line's towers and spans with the engine's grid loader. It needs
+   [uv](https://docs.astral.sh/uv/) and `GG_OVERPASS_URL` and `GG_MTK_BASE_URL` set in `.env` (open
+   data, no key); the downloads are cached under `data/raw/`.
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-grid)
+   ```
+
+2. Add the simulated events for the UI, each marked as simulated, on top of the loaded line. The seeds
+   need the spans and say so if they are missing.
+
+   ```bash
+   db/seed.sh
+   ```
+
 The ports listen on `127.0.0.1` only and can be changed in `.env`. The database keeps its data in
 the Docker volume `gridguard_db-data`. The schema in `db/migrations` is applied on the first start
 with an empty volume; after a schema change, `docker compose down -v` deletes the volume to start over. The base map is CARTO's

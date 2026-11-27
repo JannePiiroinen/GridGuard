@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,7 +43,7 @@
   <header>
     <div class="brand">GridGuard</div>
     <div class="status" id="status" data-state="unknown" role="status" aria-live="polite">
-      <span class="dot"></span><span id="status-text">Tarkistetaan…</span>
+      <span class="dot"></span><span id="status-text">Checking…</span>
     </div>
   </header>
   <div id="map"></div>
@@ -159,10 +159,10 @@
         const res = await fetch(`${API_URL}/health`, { signal: AbortSignal.timeout(3000) });
         if (!res.ok) throw new Error(res.status);
         const body = await res.json();
-        if (body.db) show("online", "Verkossa");
-        else show("degraded", "Verkossa, tietokanta ei vastaa");
+        if (body.db) show("online", "Online");
+        else show("degraded", "Online, database not responding");
       } catch {
-        show("offline", "Ei yhteyttä");
+        show("offline", "No connection");
       }
     }
 

@@ -12,7 +12,7 @@ from typing import Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
@@ -267,6 +267,29 @@ def event_detail(event_id: int) -> dict:
         {"id": event_id},
     )
 
+    # The before and after images (decision T36): metadata here, the PNG from its own address, so the
+    # reasoning stays light. Corners run top-left, top-right, bottom-right, bottom-left, as MapLibre's
+    # image source wants them, each transformed from the EPSG:3067 footprint.
+    images = query(
+        """
+        SELECT i.kind, i.role, i.source, i.taken_from, i.taken_to, i.width_px, i.height_px,
+               i.png_sha256, i.attribution, i.simulated,
+               json_build_array(
+                   json_build_array(ST_X(tl), ST_Y(tl)), json_build_array(ST_X(tr), ST_Y(tr)),
+                   json_build_array(ST_X(br), ST_Y(br)), json_build_array(ST_X(bl), ST_Y(bl))) AS corners
+        FROM event_image i,
+             LATERAL (SELECT ST_XMin(i.bounds) AS x0, ST_YMin(i.bounds) AS y0,
+                             ST_XMax(i.bounds) AS x1, ST_YMax(i.bounds) AS y1) b,
+             LATERAL (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(b.x0, b.y1), 3067), 4326) AS tl,
+                             ST_Transform(ST_SetSRID(ST_MakePoint(b.x1, b.y1), 3067), 4326) AS tr,
+                             ST_Transform(ST_SetSRID(ST_MakePoint(b.x1, b.y0), 3067), 4326) AS br,
+                             ST_Transform(ST_SetSRID(ST_MakePoint(b.x0, b.y0), 3067), 4326) AS bl) c
+        WHERE i.event_id = %(id)s
+        ORDER BY i.kind, i.role DESC
+        """,
+        {"id": event_id},
+    )
+
     actions = query(
         """
         SELECT a.action_id, a.action, a.set_by, a.set_at, a.reason, a.level, a.simulated, l.seq AS ledger_seq
@@ -292,6 +315,11 @@ def event_detail(event_id: int) -> dict:
         "explainers": [{k: json_value(v) for k, v in x.items()} for x in explainers],
         "field_reports": [{k: json_value(v) for k, v in r.items()} for r in reports],
         "actions": [{k: json_value(v) for k, v in r.items()} for r in actions],
+        "images": [
+            {**{k: json_value(v) for k, v in r.items()},
+             "url": f"/events/{event_id}/image/{r['kind']}/{r['role']}.png"}
+            for r in images
+        ],
         "ledger": {k: json_value(v) for k, v in link[0].items()} if link else None,
     }
 
@@ -454,6 +482,23 @@ def post_report(report: FieldReportIn, response: Response) -> dict:
         raise HTTPException(status_code=422, detail="unknown event or tower") from None
     except psycopg.OperationalError:
         raise HTTPException(status_code=503, detail="database unavailable") from None
+
+
+@app.get("/events/{event_id}/image/{kind}/{role}.png")
+def event_image(event_id: int, kind: Literal["true_colour", "radar_vh"], role: Literal["before", "after"],
+                request: Request) -> Response:
+    """One of an event's before and after images, as stored by the engine. Its SHA-256 is the ETag."""
+    rows = query(
+        "SELECT png, png_sha256 FROM event_image WHERE event_id = %(id)s AND kind = %(kind)s AND role = %(role)s",
+        {"id": event_id, "kind": kind, "role": role},
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="no such image")
+    etag = f'"{rows[0]["png_sha256"]}"'
+    headers = {"ETag": etag, "Cache-Control": "private, max-age=3600"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=bytes(rows[0]["png"]), media_type="image/png", headers=headers)
 
 
 @app.get("/readiness")

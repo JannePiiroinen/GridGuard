@@ -171,6 +171,15 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The control room's before and after comparison (decision T36, on #13's `event_image`): `GET
+  /events/{id}` lists the event's images with their period, source, attribution and four corners in
+  EPSG:4326 (from the EPSG:3067 footprint); `GET /events/{id}/image/{kind}/{role}.png` serves the PNG
+  with its SHA-256 as the ETag (304 on a repeat). The reasoning view lays the pair on two synced maps
+  and clips the after one at a line the person drags (mouse, touch, arrow keys), pixels shown
+  nearest-neighbour, the change, span and corridor drawn on both. Seed: `db/seed/003_demo_images.py`
+  (run in the api container by `db/seed.sh`) makes a 40 x 40 pixel, 10 m pair for each simulated
+  unexplained event, marked simulated. Checked over CDP, online and isolated: both images load, a drag
+  moves the line to 25%, ArrowRight to 30%, the two cameras stay together.
 - The control room decides (on #15's `action` table): `POST /events/{id}/action` appends a person's
   decision under the readiness level in force and returns its ledger number; every event carries its
   latest action; `GET /events/{id}` lists them all; `GET /tasks` is now the events whose latest action

@@ -53,6 +53,12 @@ The base map is CARTO's light Positron style; isolated, a plain pale ground.
 
 ### 2. Event reasoning (inspection request)
 
+- Before and after (decision T36): when the engine has stored an image pair, the two images lie on
+  two maps one over the other; the person drags a line across them (mouse, touch, or the arrow keys)
+  to compare. Both maps move together. The observed change, the span and its corridor are drawn on
+  both. The pixels are shown as they are (nearest neighbour), not smoothed; the source, the period
+  and the attribution are under the images, and a simulated pair is marked.
+
 - The span on a small map with its corridor, reference strip and the observed change.
 - What was measured: the layer, the source, the magnitude, the area, the data age.
 - Why it is (or is not) in a queue: each explainer considered, and for a rejected one the reason

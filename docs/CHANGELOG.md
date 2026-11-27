@@ -151,6 +151,14 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The operator view from `docs/ui-design.md` (written from Janne's pre-event mockups; no mockup markup
+  copied): the top bar (line, data age, readiness level, online state, a SIMULATED badge), the funnel,
+  the hybrid and maintenance queues with each event's reason, recommended action, price and data age,
+  and the map coloured by each span's latest state (unchecked dashed) with a legend. New routes:
+  `GET /events`, `GET /queue/maintenance`, `GET /queue/hybrid`, `GET /readiness`. IBM Plex is served
+  from the web image (checksums pinned). Checked in headless Chrome over CDP at 1440 x 900, online
+  and isolated: 131 spans rendered, funnel 131 / 12 / 5 / 5 / 2, five queue cards, fonts loaded. 15
+  API unit tests.
 - Seed rows (S-2, Janne's part): `db/seed/001_demo_events.sql`, applied by `db/seed.sh` on top of
   the loaded line, all `simulated`: one readiness row (normal), 12 events on real spans (5 explained,
   3 unexplained in the maintenance queue, 2 in the hybrid queue, 2 unchecked), their 12 observations,

@@ -69,11 +69,15 @@ layers.
 
 - Contains modified Copernicus Sentinel data 2026.
 - © Maanmittauslaitos (National Land Survey of Finland), CC BY 4.0.
-- *Further sources to be listed at the event.*
+- © OpenStreetMap contributors, ODbL: identifies the demo line and its voltage (the tower positions are
+  MML's).
+- *Further sources are added as the engine uses them.*
 
 ## AI tools used
 
-- Claude Code (Anthropic, Claude Opus 5.5): Janne's side, from the Docker Compose skeleton on.
+- Claude Code (Anthropic, Claude Opus 5.5) writes code and documents with both coders (Petri's side
+  from commit 1, Janne's from the Docker Compose skeleton on); every commit made with it carries a
+  `Co-Authored-By` line. No language model is in GridGuard's decision path.
 
 ## Team
 

@@ -1,0 +1,24 @@
+[project]
+name = "ggengine"
+version = "0.1.0"
+description = "GridGuard engine: grid geometry, change layers, explainers, states and the decision path"
+authors = [{ name = "GridGuard team" }]
+requires-python = ">=3.12"
+dependencies = [
+    "psycopg[binary]>=3.3.9",
+    "pyproj>=3.8.0",
+    "pyshp>=3.1.9",
+    "shapely>=2.2.0",
+]
+
+[project.scripts]
+gg-grid = "ggengine.cli:grid_main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

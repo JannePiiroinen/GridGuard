@@ -3,9 +3,13 @@
 What was done and what was measured. Newest day first; under each day `### Petri` and `### Janne`,
 and each session writes only under its own.
 
-## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; no code)
+## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri
+
+- Commit 1 (the documentation prepared before the event, no code) pushed to `main` at about 18:15; the repository
+  is private. The data model and API contract fixed from Janne's proposal with five refinements (decision T35),
+  written into `architecture.md`; enum values are English from now on.
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.

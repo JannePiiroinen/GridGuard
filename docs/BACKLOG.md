@@ -26,8 +26,7 @@ timeline does not carry. [`BUILD_INFO.json`](BUILD_INFO.json) tells the **state*
 
 | Code | Who | Task | Why / notes |
 |---|---|---|---|
-| S-1 | Petri, Janne | Commit 1: this documentation, labelled, pushed by Petri once T1 and T2 are decided. | Fresh code only. |
-| S-2 | Petri, Janne | Fix the data model from the contract in `architecture.md` and write it into `db/` with the seed rows. | The open questions are at the end of `architecture.md`. |
+| S-2 | Petri, Janne | Write the data model fixed in `architecture.md` (decision T35) into `db/` as migrations, with the `ledger_append` function and the seed rows. | Who writes which part is agreed in the Atlas thread. |
 | S-3 | Janne | `docker-compose.yml`: database, API, web, the same file online and isolated. | Shared file. |
 
 ## Petri

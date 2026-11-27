@@ -32,7 +32,29 @@ ICEYE as paid imagery priced only for what stays unexplained.
 
 ## Run it
 
-*To be written at the event.*
+Needs Docker with Compose v2 (Docker Desktop on macOS). The stack runs natively on arm64 and amd64
+and fits in well under 1 GB of memory.
+
+```bash
+cp .env.example .env
+```
+
+Set `POSTGRES_PASSWORD` in `.env` (and the same password in `DATABASE_URL`), then:
+
+```bash
+docker compose up --build
+```
+
+| Service | Address | What |
+|---|---|---|
+| `web` | http://localhost:8080 | The map; the bar shows the API's health |
+| `api` | http://localhost:8000/health | `{"status": "online", "db": true}` when the database answers |
+| `db` | `localhost:5432` | PostgreSQL 16 with PostGIS 3 |
+
+The ports listen on `127.0.0.1` only and can be changed in `.env`. The database keeps its data in
+the Docker volume `gridguard_db-data`; `docker compose down -v` deletes it. The base map is CARTO's
+Dark Matter style and needs a network; in isolated operation the map shows only GridGuard's own
+layers.
 
 ## What is real and what is simulated
 
@@ -50,7 +72,7 @@ ICEYE as paid imagery priced only for what stays unexplained.
 
 ## AI tools used
 
-*To be listed at the event, in the same commit as the first work each tool did.*
+- Claude Code (Anthropic, Claude Opus 5.5): Janne's side, from the Docker Compose skeleton on.
 
 ## Team
 

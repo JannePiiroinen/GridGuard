@@ -57,6 +57,14 @@ and each session writes only under its own.
   all 131 spans, so the free wait is 57.3 h for every span. 9 passes over the line until 17.12., 8 of them over
   the whole line (median gap 23.9 h, longest about 4.5 days, 2.-7.12. and 7.-12.12.). One pass (30.11. 15:55, orbit 58)
   covers the line without the margin but only 57 spans with it, as designed. 4 new unit tests, 21 in all.
+- P-9 done: `gg-layers images` writes the before and after images of every unexplained event into `event_image`
+  (T36): the Sentinel-2 summer median of clear observations (SCL without cloud, shadow, cirrus or saturation) in
+  true colour, B04/B03/B02 stretched as sqrt(3.5 x) so dark boreal forest stays readable, 10 m pixels, the span
+  and 250 m around it on the 20 m grid, PNG from the Process API, cached under `data/raw/s2_rgb/`. A plain 2.5x
+  gain was tried first and left the forest almost black. Measured on the local database with Janne's seeds:
+  5 unexplained events, 10 images of 54-58 x 80-90 pixels, 8-10 kB each; on S-055 the right-of-way shows bare
+  patches in 2026 that were green in 2025. The seed events are simulated, the images of their real spans are not
+  (`simulated = false` on the image row). 2 new unit tests, 23 in all.
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.

@@ -44,4 +44,3 @@ timeline does not carry. [`BUILD_INFO.json`](BUILD_INFO.json) tells the **state*
 
 | Code | Task | Why / notes |
 |---|---|---|
-| J-1 | The map with lines and spans from the seed rows. | Timeline, Friday evening. |

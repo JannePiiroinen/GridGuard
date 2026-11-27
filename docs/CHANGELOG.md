@@ -26,8 +26,11 @@ and each session writes only under its own.
   150 m of the line, 122 touching a corridor, 19 of them with purpose code 5; 93 simulated work list rows
   (155 ha); 14 seconds. Of the 24.3 ha changed in the corridors on 73 spans:
   - open data (the declarations alone) explains 24.3% of the area and 11 of the 73 spans;
-  - without the declarations of purpose code 5 (read as the grid company's own project; the code list is not
-    verified) it explains 8.3% of the area and none of the spans in full;
+  - without the declarations of purpose code 5 it explains 8.3% of the area and none of the spans in full. Purpose
+    code 5 is land-use change ("Maankäytönmuodon muutos") in the Forest Centre's own code list 1013, read on 28.11.
+    from its file dated 10.2.2022, which settles the "code list not verified" of decision T32; all 19 such
+    declarations near the line also carry practice code 9, special felling leading to land-use change. That they
+    are the grid company's own project is still the team's reading until Fingrid confirms it;
   - with the simulated work list 92.1% of the area and 68 spans, a figure that follows from how the list was
     drawn and is never said as measured (decision T32).
   The exploration's figure for open data inside the right-of-way was 27% with its own definitions. Three claims

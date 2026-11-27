@@ -34,7 +34,10 @@ DECLARATION_VALID_YEARS = 3  # a forest-use declaration is valid three years fro
 
 DECLARATION = "forest_use_declaration"
 WORKLIST = "operator_worklist"
-OWN_PROJECT_PURPOSE = 5  # the purpose code the team reads as land-use change; the code list is not verified
+# Purpose code 5 is "Maankäytönmuodon muutos", land-use change, in the Forest Centre's own code list 1013
+# ("Metsänkäyttöilmoitusten koodisto- ja tietokantakuvaus", file dated 10.2.2022, read on 28.11.2026). That such
+# fellings beside the line are the grid company's own project is the team's reading until Fingrid confirms it.
+OWN_PROJECT_PURPOSE = 5
 
 
 @dataclass(frozen=True)

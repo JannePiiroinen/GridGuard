@@ -31,8 +31,8 @@ crisis.
   field parcels and the rest of the inventory) and the operator's own clearing and work list (decision
   T22, simulated in the demo) explain the ordinary change; only what stays unexplained costs imagery or
   a visit.
-- **Three states for every finding:** explained (`selitetty`), unexplained (`selittamaton`), unchecked
-  (`tarkistamatta`).
+- **Three states for every finding:** explained (`explained`), unexplained (`unexplained`),
+  unchecked (`unchecked`).
 - **Two queues:** the maintenance queue (one layer near the line, attached to visits already planned,
   cheap) and the hybrid queue (several layers agree, a dedicated visit), each with its weekly capacity.
 - **Three readiness levels (decision T12):** normal conditions, disturbance, exceptional conditions,

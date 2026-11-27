@@ -64,12 +64,12 @@ events; the API reads them and writes field reports and actions.
   unchecked.
 - **A disturbed explainer blinds, it does not explain:** an abnormal explainer sends the residual to
   unchecked, never to explained.
-- **Readiness level (decision T12):** `normaali`, `hairio`, `poikkeus`, set by a person and never
+- **Readiness level (decision T12):** `normal`, `disturbance`, `exceptional`, set by a person and never
   inferred. Each level has its own row of parameters: the price of a miss L, the capacities C_h and
   C_a, the trust ρ of an explainer next to a critical span, and the visit cost k. The threshold weighs
   the false visits (N · P(S ≥ τ) · k, within the capacity) against L; at a higher level L grows and τ
   falls. The exact form is fixed in the engine with tests.
-- **Explainers at a raised level:** at `hairio` and `poikkeus` an explainer next to a critical span
+- **Explainers at a raised level:** at `disturbance` and `exceptional` an explainer next to a critical span
   lowers the residual by ρ instead of explaining it, and a spike of new declarations along the line is
   itself an observation. Only the time and place of a declaration count, never who filed it.
 - **Per-pixel baseline (decision T18, a method to be measured on Friday evening):**
@@ -113,12 +113,12 @@ events; the API reads them and writes field reports and actions.
   stand median. Alerts come mostly in March to June. Cost for the whole 44 km line: about 320 PU once
   for the three-year normal and 106 PU a year. Measured again with Friday's engine.
 - **Terrain (decision P2):** from MML's open 2 m elevation model and topographic database: a span whose
-  corridor is mostly water or radar shadow or layover for the orbits used is `tarkistamatta`; the visit
+  corridor is mostly water or radar shadow or layover for the orbits used is `unchecked`; the visit
   cost per span comes from the walk time from the nearest car road, with water and bog flags.
 - **Fault window (decision T23, only after Saturday's gate):** a fault record's distance and its
   uncertainty from the measuring station are mapped onto spans along the line; the spans in the window
   are ranked by the weather at the fault time, unexplained change, tree height within reach of the
-  conductors (decision T24, with the data's age), access and field reports. At `hairio` and `poikkeus`
+  conductors (decision T24, with the data's age), access and field reports. At `disturbance` and `exceptional`
   a fault with no weather cause next to unexplained change rises, never with a claim about intent.
 - **Imagery rule:** order an image first if i / n < q · k, where i is the image's price, n the
   residuals in the same image, q the share of cases an image settles, and k the visit cost at the
@@ -147,60 +147,78 @@ no spatial outage or clearing data.
 
 ## The data model (contract)
 
+Fixed in the first hour on 27.11.2026 (decision T35) from Janne's proposal, with Petri's five refinements.
+Enum values are English in code and in the UI. Geometries are stored in EPSG:3067 and served in
+EPSG:4326. Every data table carries `simulated` (bool), shown wherever the row is shown. Readable ids
+(`S-014`, `T-147`) are built deterministically from the line and the tower numbers, so a rerun of the
+engine gives the same ids and field reports stay attached to their spans.
+
 | Table | Fields |
 |---|---|
-| `span` | span_id, line_id, tower_a, tower_b, geom, voltage_kv, criticality, corridor_geom, reference_geom |
-| `observation` | obs_id, span_id, layer (`maasto`, `rakenne`, `signaali`, `verkko`), source, t_start, t_end, magnitude, area_m2, geom, simulated (bool) |
-| `explainer` | exp_id, kind (`metsankayttoilmoitus`, `toteutusilmoitus`, `peltolohko`, `rakennuslupa`, `maa_aines`, `turvetuotanto`, `tietyo`, `saa`, `salama`, `suunniteltu_katko`, `radd`), geom, valid_from, valid_to, source, version |
-| `event` | event_id, span_id, obs_id, layer, state (`selitetty`, `selittamaton`, `tarkistamatta`), exp_id, p, score, queue (`huolto`, `hybridi`, `ei`), level, data_age_h, created_at, prev_hash, hash |
-| `field_report` | report_id, event_id, tower_no, result (`aiheellinen`, `aiheeton`, `ei_paasty`), note, lat, lon, position_source (`pylvasnumero`, `galileo`, `gnss`, `simuloitu`), position_quality, reported_at, prev_hash, hash |
-| `cost_params` | level, visit_dedicated_eur, visit_piggyback_eur, image_eur, miss_eur, explainer_trust, capacity_huolto, capacity_hybridi, km (one row per level) |
-| `readiness` | readiness_id, level (`normaali`, `hairio`, `poikkeus`), set_by, set_at, reason, prev_hash, hash |
-| `outbound` | out_id, event_id, channel (`kineis`), payload_hex, sent_at, status, simulated (bool) |
-| `grid_fault` | fault_id, line_id, station, t, distance_km, uncertainty_km, method (`impedanssi`, `kulkuaalto`), fault_type, reclose (`onnistui`, `epaonnistui`), simulated (bool); only after Saturday's gate (T23) |
+| `line` | line_id, voltage_kv, geom, simulated |
+| `tower` | tower_id, line_id, number, geom, simulated |
+| `span` | span_id, line_id, tower_a, tower_b, geom, voltage_kv, criticality, corridor_geom, reference_geom, water_share (0-1), wet_ground (bool, bog or wet ground), radar_visible (bool), walk_min_from_road, visit_cost_eur, next_free_pass_at, next_free_pass_mission (`S1`, `S2`), simulated |
+| `observation` | obs_id, span_id, layer (`terrain`, `structure`, `signal`, `grid`), source, t_start, t_end, magnitude, area_m2, geom, simulated |
+| `explainer` | exp_id, kind (`forest_use_declaration`, `completion_declaration`, `field_parcel`, `building_permit`, `soil_extraction`, `peat_production`, `road_work`, `weather`, `lightning`, `planned_outage`, `radd`, `operator_worklist`), geom, valid_from, valid_to, source, version, simulated |
+| `event` | event_id, span_id, obs_id, layer, state (`explained`, `unexplained`, `unchecked`), exp_id, explanation_rejected (list of `wider_than_declared`, `before_declaration`, `different_kind`; empty when none), p, score, queue (`maintenance`, `hybrid`, `none`), level, recommended_action (`wait_free`, `image`, `visit`), action_costs (json: each option's price and delay), wait_free_until, wait_delay_h, created_at, simulated |
+| `field_report` | report_id, client_id (UUID made on the phone; unique, so an offline sync never stores a report twice), event_id, tower_id, result (`confirmed`, `rejected`, `no_access`), note, geom, position_source (`tower_number`, `galileo`, `gnss`, `simulated`), position_quality (json: source, accuracy_m, osnma `verified`, `failed` or `unknown`), reported_at (device), received_at (server), simulated |
+| `cost_params` | level, visit_dedicated_eur, visit_piggyback_eur, image_eur, miss_eur, explainer_trust, capacity_maintenance, capacity_hybrid, km (one row per level) |
+| `readiness` | readiness_id, level (`normal`, `disturbance`, `exceptional`), set_by, set_at, reason |
+| `outbound` | out_id, ledger_seq, channel (`kineis`), payload_hex, sent_at, status (`queued`, `sent`, `failed`), simulated |
+| `ledger` | seq, kind (`event`, `field_report`, `readiness`, `outbound`), ref_id, payload (json), prev_hash, hash, created_at |
 
-The tables `readiness` and `outbound`, and the fields `level`, `position_source`, `miss_eur` and
-`explainer_trust`, were added on 26.11.2026 (decisions T12 and T13); they are a proposal like the rest
-until the first hour. Proposed on 27.11.2026 for the first hour: the explainer kind `oma_tyolista`
-(the operator's own clearing and work list, T22, simulated in the demo); the observation source
-`yleisoilmoitus` (T26, simulated); span fields `water_share`, `radar_visible` and `walk_min` (P2); the
-table `grid_fault` (T23).
+- **One tamper-evident chain:** `ledger` replaces the separate `prev_hash` and `hash` of `event`,
+  `field_report` and `readiness`. Rows are appended only through one database function,
+  `ledger_append(kind, ref_id, payload)`, which takes a lock, reads the last hash and writes
+  `sha256(prev_hash || payload)` over the canonical JSON text. The engine and the API both call it, so
+  neither reaches into the other's code and the chain is computed in one place. `GET /log/verify` walks
+  the table.
+- **Data age** is computed in the query from the observation's end time, never stored.
+- **Several field reports per event** are kept, so two crews' different answers both stay.
+- **Line weather** (the morning list's symbol row, if Janne chooses it) needs no table of its own: it is
+  composed from the span's latest event, its next free pass, the position quality and the data age.
+- **Removed on 27.11.2026 (decision T31):** the table `grid_fault` and the observation source for public
+  reports; both are roadmap items.
 
 ## The API (contract)
 
 | Route | Returns |
 |---|---|
-| `GET /spans?bbox=` | spans for the map |
+| `GET /spans?bbox=` | spans for the map, with the terrain fields and the next free pass |
 | `GET /events?state=&queue=&since=` | events |
-| `GET /queue/huolto`, `GET /queue/hybridi` | the ordered list, each with its reason, data age and price; `?level=` previews the list at another readiness level without changing it |
+| `GET /queue/maintenance`, `GET /queue/hybrid` | the ordered list, each with its reason, data age, recommended action and price; `?level=` previews the list at another readiness level without changing it |
 | `GET /readiness` | the current readiness level, who set it, when and why |
-| `POST /readiness` | a person sets the level, with a reason; the change is a link in the hash chain |
-| `GET /events/{id}` | the reasoning: layers, explainers, p, score, data age |
-| `POST /events/{id}/action` | `reitille`, `tilaa_kuva` or `laheta` |
-| `POST /reports` | a field confirmation |
-| `GET /log/verify` | the hash chain's verification |
+| `POST /readiness` | a person sets the level, with a reason; the change is appended to the ledger |
+| `GET /events/{id}` | the reasoning: layers, explainers and why an explanation was rejected, p, score, data age, the options with their prices and delays |
+| `POST /events/{id}/action` | `route`, `order_image`, `dispatch` or `wait_free` |
+| `POST /reports` | a field confirmation (idempotent by `client_id`) |
+| `GET /log/verify` | the ledger's verification |
 | `GET /cost` | cost per km per year with the given parameters |
-| `GET /faults/{id}/window` | after Saturday's gate (T23): the spans in a fault's distance window, ranked, each with its reasons and data age |
-| `GET /health` | online or isolated, the data's age, the readiness level, and the out-of-band channel's state |
+| `GET /stats/explained` | the explanation rate as two numbers (decision T32): `all_open_data`, `without_operator_project`, the sample size and how it was measured |
+| `GET /health` | `mode` (`online`, `isolated`), `data_age_h`, `last_sync`, `pending_reports`, `readiness`, `ledger_head` (the start of the last hash), `alert` (`channel`, `state`: `queued`, `sent`, `none`) |
 
-## Open for the first hour on Friday
+## Decided in the first hour (decision T35)
 
-- The enum values stay in Finnish as above, or become English (the code and the jury read English).
-- Who writes `prev_hash` and `hash` for `event` (the engine) and `field_report` (the API): one shared
-  hashing function in one place, so the two chains are computed the same way.
-- The PostGIS image on Apple Silicon: the official `postgis/postgis` image is amd64 only and runs
-  emulated on the Mac; a multi-arch image is the alternative (a dependency by permission).
-- The CRS: geometries stored in EPSG:3067, served to MapLibre in EPSG:4326.
-- The readiness level (T12): the API writes `readiness` from a person's action and the engine reads it;
-  whether events are recomputed on a change or the queues are computed per level on request.
+- English enum values; one ledger appended through one database function; data age computed, not
+  stored; readable deterministic ids; the client-made report id for offline sync; the explanation rate
+  in a route of its own; the health fields above; the span's terrain fields and next free pass.
+- The database image: Janne's Dockerfile on the official PostgreSQL image with PostGIS from the Debian
+  packages, native on arm64 and amd64. The multi-arch `imresamu/postgis:17-3.6`, pulled and smoke-tested
+  on Petri's machine on 27.11., is the fallback.
+
+## Still open
+
+- The readiness level (T12): whether events are recomputed when a person changes the level, or the
+  queues are computed per level on request.
 - The Kinéis alert (T13): the 16-byte layout (11 bytes of alert fields and the first 5 bytes of the
-  log's hash, the full SHA-256 anchor over three messages), which side sends it, and what the kit at
+  ledger head, the full SHA-256 anchor over three messages), which side sends it, and what the kit at
   the venue actually offers. Until it works, `outbound` rows are `simulated`.
-- The explanation rate as two numbers (T22): open data alone and with the own work list, in `GET /cost`
-  or a route of its own.
 - Galileo on the field device (T13): a web page gets only a position and its accuracy, not the
-  constellation or the OSNMA status, so in a browser field view `position_source` is `simuloitu` for
-  Galileo and the tower number stays primary.
+  constellation or the OSNMA status, so in a browser field view `position_source` is `simulated` for
+  Galileo and the tower number stays primary; the OSNMA check runs on a recording (T31).
+- Fingrid's detection requirement (2 x 2 x 1 m at 95%): if the coverage guarantee is taken in after
+  Fingrid's answers, a `coverage` table (span, size class, last covered at, sensor, detection
+  probability) is added in a contract change of its own.
 
 ## Threats
 

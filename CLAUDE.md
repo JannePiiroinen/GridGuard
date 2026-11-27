@@ -64,7 +64,7 @@ contract in `docs/architecture.md` is the one the code follows.
 - **The decision path is deterministic and tested.** States, thresholds, queues, the fuse and the hash
   chain are code with tests. No language model in the decision path.
 - **A check that cannot run never reads as a pass.** That is the product's own rule too: a span whose
-  data is missing, too old or disturbed is `tarkistamatta` (unchecked), never `selitetty` (explained).
+  data is missing, too old or disturbed is `unchecked`, never `explained` (decision T35: enum values in English).
 - **Measure before claiming.** The numbers given to the pitch side (detection share against the
   forest-use declarations, false alarms per 100 km per month, the cost per km per year) come from a
   run on the demo area, said with how they were measured. A negative result is reported as it fell.

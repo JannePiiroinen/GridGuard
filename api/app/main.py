@@ -4,14 +4,18 @@ The routes follow the contract in docs/architecture.md. Geometries are stored in
 served as GeoJSON in EPSG:4326.
 """
 
+import json
 import os
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
+from uuid import UUID
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from psycopg.rows import dict_row
+from pydantic import BaseModel, Field
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
@@ -274,6 +278,125 @@ def event_detail(event_id: int) -> dict:
         "field_reports": [{k: json_value(v) for k, v in r.items()} for r in reports],
         "ledger": {k: json_value(v) for k, v in link[0].items()} if link else None,
     }
+
+
+# ---- The field ---------------------------------------------------------------------------------
+
+TASK_SQL = f"""
+    SELECT e.event_id, e.span_id, e.state, e.queue, e.recommended_action, e.explanation_rejected,
+           e.simulated, x.kind AS exp_kind, o.area_m2,
+           s.tower_a, s.tower_b, s.walk_min_from_road, s.wet_ground,
+           {geojson('s.geom')} AS span_geom,
+           {geojson('o.geom')} AS change_geom,
+           {geojson('ta.geom')} AS tower_a_geom,
+           {geojson('tb.geom')} AS tower_b_geom
+    FROM event e
+    JOIN span s USING (span_id)
+    JOIN tower ta ON ta.tower_id = s.tower_a
+    JOIN tower tb ON tb.tower_id = s.tower_b
+    LEFT JOIN observation o ON o.obs_id = e.obs_id
+    LEFT JOIN explainer x ON x.exp_id = e.exp_id
+"""
+
+
+def task_text(row: dict) -> str:
+    """What the engineer checks, from a fixed template (no language model)."""
+    area = f"about {row['area_m2'] / 10000:.2f} ha of" if row.get("area_m2") else "a"
+    text = f"Satellite shows {area} changed ground between towers {row['tower_a']} and {row['tower_b']}."
+    if row.get("explanation_rejected"):
+        text += " A declaration exists but does not cover it."
+    else:
+        text += " Nothing on record explains it."
+    return text + " Check for felling, earthworks, a new road or a structure, and photograph the tower bases."
+
+
+@app.get("/tasks")
+def tasks() -> list[dict]:
+    """The field engineer's tasks: only the place, the towers and what to check.
+
+    Until actions are stored (a contract change asked of Petri), a task is an unexplained event whose
+    recommended action is a visit or that sits in the hybrid queue.
+    """
+    rows = query(
+        TASK_SQL + """
+        WHERE e.state = 'unexplained' AND (e.recommended_action = 'visit' OR e.queue = 'hybrid')
+        ORDER BY e.score DESC NULLS LAST, e.event_id
+        """
+    )
+    return [
+        {
+            "event_id": r["event_id"], "span_id": r["span_id"], "simulated": r["simulated"],
+            "tower_a": r["tower_a"], "tower_b": r["tower_b"],
+            "tower_a_lonlat": r["tower_a_geom"]["coordinates"], "tower_b_lonlat": r["tower_b_geom"]["coordinates"],
+            "span_geom": r["span_geom"], "change_geom": r["change_geom"],
+            "area_m2": r["area_m2"], "walk_min_from_road": json_value(r["walk_min_from_road"]),
+            "wet_ground": r["wet_ground"], "check": task_text(r),
+        }
+        for r in rows
+    ]
+
+
+class PositionQuality(BaseModel):
+    source: str | None = None
+    accuracy_m: float | None = Field(None, ge=0)
+    osnma: Literal["verified", "failed", "unknown"] | None = None
+
+
+class FieldReportIn(BaseModel):
+    client_id: UUID
+    event_id: int
+    tower_id: str | None = None
+    result: Literal["confirmed", "rejected", "no_access"]
+    note: str | None = Field(None, max_length=2000)
+    position_source: Literal["tower_number", "galileo", "gnss", "simulated"]
+    position_quality: PositionQuality | None = None
+    lon: float | None = Field(None, ge=-180, le=180)
+    lat: float | None = Field(None, ge=-90, le=90)
+    reported_at: datetime
+    simulated: bool = False
+
+
+REPORT_COLUMNS = (
+    "report_id, client_id, event_id, tower_id, result, note, position_source, position_quality, "
+    "reported_at, received_at, simulated"
+)
+
+
+@app.post("/reports")
+def post_report(report: FieldReportIn, response: Response) -> dict:
+    """A field confirmation. Idempotent by client_id: an offline phone may send the same report
+    again after a sync, and it is stored once (201 the first time, 200 after)."""
+    quality = report.position_quality.model_dump(exclude_none=True) if report.position_quality else None
+    has_point = report.lon is not None and report.lat is not None
+    try:
+        with connect() as conn:
+            with conn.transaction():
+                inserted = conn.execute(
+                    f"""
+                    INSERT INTO field_report (client_id, event_id, tower_id, result, note, geom,
+                                              position_source, position_quality, reported_at, simulated)
+                    VALUES (%(client_id)s, %(event_id)s, %(tower_id)s, %(result)s, %(note)s,
+                            CASE WHEN %(has_point)s THEN ST_Transform(ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326), 3067) END,
+                            %(position_source)s, %(quality)s::jsonb, %(reported_at)s, %(simulated)s)
+                    ON CONFLICT (client_id) DO NOTHING
+                    RETURNING {REPORT_COLUMNS}
+                    """,
+                    {**report.model_dump(), "quality": json.dumps(quality) if quality else None,
+                     "has_point": has_point},
+                ).fetchone()
+                if inserted:
+                    response.status_code = 201
+                    return {k: json_value(v) for k, v in inserted.items()}
+                existing = conn.execute(
+                    f"SELECT {REPORT_COLUMNS} FROM field_report WHERE client_id = %(c)s", {"c": report.client_id}
+                ).fetchone()
+                if existing["event_id"] != report.event_id:
+                    raise HTTPException(status_code=409, detail="client_id already used for another event")
+                return {k: json_value(v) for k, v in existing.items()}
+    except psycopg.errors.ForeignKeyViolation:
+        raise HTTPException(status_code=422, detail="unknown event or tower") from None
+    except psycopg.OperationalError:
+        raise HTTPException(status_code=503, detail="database unavailable") from None
 
 
 @app.get("/readiness")

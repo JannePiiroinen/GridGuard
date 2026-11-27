@@ -86,6 +86,120 @@ SPANS_SQL = f"""
 """
 
 
+STATES = ("explained", "unexplained", "unchecked")
+QUEUES = ("maintenance", "hybrid", "none")
+
+REJECTION_TEXT = {
+    "wider_than_declared": "the change is wider than declared",
+    "before_declaration": "the change began before the declaration",
+    "different_kind": "the change is of another kind than declared",
+}
+
+
+def event_reason(state: str, exp_kind: str | None, rejected: list[str]) -> str:
+    """One deterministic sentence: why the event is in the state it is."""
+    if state == "explained":
+        return f"Explained by {exp_kind.replace('_', ' ')}" if exp_kind else "Explained"
+    if state == "unchecked":
+        if exp_kind:
+            return f"Unchecked: {exp_kind.replace('_', ' ')} disturbs the measurement"
+        return "Unchecked: the check could not run"
+    if rejected:
+        reasons = ", ".join(REJECTION_TEXT.get(r, r.replace("_", " ")) for r in rejected)
+        kind = exp_kind.replace("_", " ") if exp_kind else "the explainer"
+        return f"Not explained: {kind} rejected, {reasons}"
+    return "No explainer covers the change"
+
+
+EVENT_SQL = """
+    SELECT e.event_id, e.span_id, e.obs_id, e.layer, e.state, e.exp_id, x.kind AS exp_kind,
+           e.explanation_rejected, e.p, e.score, e.queue, e.level, e.recommended_action,
+           e.action_costs, e.wait_free_until, e.wait_delay_h, e.created_at, e.simulated,
+           s.criticality, s.criticality_simulated,
+           o.source AS obs_source, o.t_end AS obs_t_end, o.magnitude, o.area_m2,
+           round((extract(epoch FROM now() - o.t_end) / 3600)::numeric, 1) AS data_age_h
+    FROM event e
+    JOIN span s USING (span_id)
+    LEFT JOIN observation o ON o.obs_id = e.obs_id
+    LEFT JOIN explainer x ON x.exp_id = e.exp_id
+"""
+
+
+def event_json(row: dict) -> dict:
+    out = {key: json_value(value) for key, value in row.items()}
+    out["reason"] = event_reason(row["state"], row["exp_kind"], row["explanation_rejected"] or [])
+    costs = row["action_costs"] or {}
+    chosen = costs.get(row["recommended_action"]) if row["recommended_action"] else None
+    out["price_eur"] = chosen.get("eur") if chosen else None
+    out["delay_h"] = chosen.get("delay_h") if chosen else None
+    return out
+
+
+def query(sql: str, params: dict | None = None) -> list[dict]:
+    try:
+        with connect() as conn:
+            return conn.execute(sql, params or {}).fetchall()
+    except psycopg.OperationalError:
+        raise HTTPException(status_code=503, detail="database unavailable") from None
+
+
+@app.get("/events")
+def events(
+    state: str | None = Query(None, description="explained, unexplained or unchecked"),
+    queue: str | None = Query(None, description="maintenance, hybrid or none"),
+    since: datetime | None = Query(None, description="only events created after this time"),
+) -> list[dict]:
+    """Events, newest first, each with its reason and data age."""
+    if state is not None and state not in STATES:
+        raise HTTPException(status_code=400, detail=f"state must be one of {', '.join(STATES)}")
+    if queue is not None and queue not in QUEUES:
+        raise HTTPException(status_code=400, detail=f"queue must be one of {', '.join(QUEUES)}")
+    rows = query(
+        EVENT_SQL + """
+        WHERE (%(state)s::text IS NULL OR e.state = %(state)s)
+          AND (%(queue)s::text IS NULL OR e.queue = %(queue)s)
+          AND (%(since)s::timestamptz IS NULL OR e.created_at > %(since)s)
+        ORDER BY e.created_at DESC, e.event_id DESC
+        """,
+        {"state": state, "queue": queue, "since": since},
+    )
+    return [event_json(r) for r in rows]
+
+
+# The order of each queue (architecture.md, the engine): the hybrid queue by score, the maintenance
+# queue by the span's consequence times how unlikely the change is to be noise.
+QUEUE_ORDER = {
+    "hybrid": "e.score DESC NULLS LAST, e.event_id",
+    "maintenance": "s.criticality * (1 - coalesce(e.p, 1)) DESC, e.event_id",
+}
+
+
+def queue_list(name: str) -> list[dict]:
+    rows = query(EVENT_SQL + f" WHERE e.queue = %(queue)s ORDER BY {QUEUE_ORDER[name]}", {"queue": name})
+    return [event_json(r) for r in rows]
+
+
+@app.get("/queue/maintenance")
+def queue_maintenance() -> list[dict]:
+    """The maintenance queue in order, each with its reason, data age, recommended action and price."""
+    return queue_list("maintenance")
+
+
+@app.get("/queue/hybrid")
+def queue_hybrid() -> list[dict]:
+    """The hybrid queue in order, each with its reason, data age, recommended action and price."""
+    return queue_list("hybrid")
+
+
+@app.get("/readiness")
+def readiness() -> dict:
+    """The current readiness level, who set it, when and why; normal when no one has set one."""
+    rows = query("SELECT level, set_by, set_at, reason FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1")
+    if not rows:
+        return {"level": "normal", "set_by": None, "set_at": None, "reason": None}
+    return {key: json_value(value) for key, value in rows[0].items()}
+
+
 @app.get("/health")
 def health() -> dict:
     # A plain def runs in the thread pool, so a slow database never blocks the event loop.

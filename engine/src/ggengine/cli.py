@@ -85,6 +85,9 @@ def layers_main() -> None:
     s1.add_argument("--to-month", default="2026-10")
     plans = sub.add_parser("s1-plans", help="each span's next free Sentinel-1 pass from ESA's published plans")
     plans.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
+    images = sub.add_parser("images", help="true-colour summer images before and after for every unexplained event")
+    images.add_argument("--before", type=int, default=2025)
+    images.add_argument("--after", type=int, default=2026)
     args = parser.parse_args()
 
     url = sources.env("DATABASE_URL")
@@ -96,6 +99,10 @@ def layers_main() -> None:
     if not zones:
         raise SystemExit("no spans in the database; run gg-grid first")
     client = sentinel.Cdse()
+
+    if args.cmd == "images":
+        images_main(url, client, args.before, args.after)
+        return
 
     if args.cmd == "s1-fetch":
         bounds = [z.zone.bounds for z in zones]
@@ -201,3 +208,49 @@ def plans_main(url: str, now_text: str | None) -> None:
         "whole_line_passes": len(whole_line),
         "gap_h_median_between_whole_line_passes": round(statistics.median(gaps_h), 1) if gaps_h else None,
     }, indent=2))
+
+
+IMAGE_MARGIN_M = 250.0  # how much ground around the span the control room sees
+IMAGE_SOURCE = "sentinel-2-l2a:true-colour-summer-median"
+
+
+def image_box(span_area_3067) -> "sentinel.Box":
+    """The image's box in EPSG:32635 on the 20 m grid, around the span's buffered area."""
+    from . import layers, sentinel
+
+    return sentinel.Box.snapped(*layers._reproject(span_area_3067, layers._TO_UTM).bounds)
+
+
+def images_main(url: str, client, before: int, after: int) -> None:
+    """gg-layers images: the before and after summer images of every unexplained event (decision T36)."""
+    import psycopg
+    from shapely import wkt
+    from shapely.geometry import box as shapely_box
+
+    from . import layers, sentinel
+    from .db import read_unexplained_events, write_event_images
+
+    with psycopg.connect(url) as conn:
+        events = read_unexplained_events(conn, IMAGE_MARGIN_M)
+    rows, per_event = [], []
+    for event_id, span_id, area in events:
+        b = image_box(wkt.loads(area))
+        bounds = layers._reproject(shapely_box(b.minx, b.miny, b.maxx, b.maxy), layers._TO_3067)
+        name = f"{int(b.minx)}_{int(b.miny)}_{b.width}x{b.height}.png"
+        sizes = []
+        for role, year in (("before", before), ("after", after)):
+            path = sentinel.fetch_s2_true_colour(client, b, year, RAW / "s2_rgb" / str(year) / name)
+            png = path.read_bytes()
+            w, h = sentinel.png_size(png)
+            sizes.append(len(png))
+            rows.append({
+                "event_id": event_id, "kind": "true_colour", "role": role, "source": IMAGE_SOURCE,
+                "taken_from": f"{year}-06-01", "taken_to": f"{year}-08-31", "bounds": bounds.wkt,
+                "width_px": w, "height_px": h, "png": png,
+                "attribution": f"Contains modified Copernicus Sentinel data {year}",
+            })
+        per_event.append({"event_id": event_id, "span_id": span_id, "px": [w, h], "png_bytes": sizes})
+    with psycopg.connect(url) as conn:
+        write_event_images(conn, rows)
+    print(json.dumps({"unexplained_events": len(events), "images_written": len(rows),
+                      "summers": [before, after], "events": per_event}, indent=2))

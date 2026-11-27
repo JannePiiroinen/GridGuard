@@ -87,6 +87,44 @@ def write_next_free_pass(conn: psycopg.Connection, rows: list[tuple[str, object,
         )
 
 
+def read_unexplained_events(conn: psycopg.Connection, margin_m: float) -> list[tuple[int, str, str]]:
+    """(event_id, span_id, WKT of the span buffered by margin_m) in EPSG:3067 for every unexplained event."""
+    rows = conn.execute(
+        """
+        SELECT e.event_id, e.span_id, ST_AsText(ST_Buffer(s.geom, %s))
+        FROM event e JOIN span s USING (span_id)
+        WHERE e.state = 'unexplained'
+        ORDER BY e.event_id
+        """,
+        (margin_m,),
+    ).fetchall()
+    return [tuple(r) for r in rows]
+
+
+def write_event_images(conn: psycopg.Connection, rows: list[dict]) -> None:
+    """Inserts or replaces an event's images; each row has the columns of event_image.
+
+    A real image replaces a simulated seed image of the same event, kind and role, and the row stops
+    being marked simulated.
+    """
+    with conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO event_image (event_id, kind, role, source, taken_from, taken_to, bounds,
+                                     width_px, height_px, png, attribution, simulated)
+            VALUES (%(event_id)s, %(kind)s, %(role)s, %(source)s, %(taken_from)s, %(taken_to)s,
+                    ST_GeomFromText(%(bounds)s, 3067), %(width_px)s, %(height_px)s, %(png)s,
+                    %(attribution)s, false)
+            ON CONFLICT (event_id, kind, role) DO UPDATE
+                SET source = EXCLUDED.source, taken_from = EXCLUDED.taken_from, taken_to = EXCLUDED.taken_to,
+                    bounds = EXCLUDED.bounds, width_px = EXCLUDED.width_px, height_px = EXCLUDED.height_px,
+                    png = EXCLUDED.png, attribution = EXCLUDED.attribution,
+                    simulated = EXCLUDED.simulated, created_at = now()
+            """,
+            rows,
+        )
+
+
 def replace_observations(
     conn: psycopg.Connection,
     source: str,

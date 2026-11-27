@@ -22,6 +22,7 @@ GRID_M = 20.0
 CRS_URL = "http://www.opengis.net/def/crs/EPSG/0/32635"
 TIMEOUT_S = 180
 S1_MOSAIC_COLLECTION = "byoc-3c662330-108b-4378-8899-525fd5a225cb"  # CDSE Sentinel-1 IW monthly mosaics
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 # Per pixel: the median NDMI (B8A, B11) and NDVI (B04, B08) of clear observations (SCL 4 or 5) and their count.
 EVAL_S2_SUMMER = """//VERSION=3
@@ -44,6 +45,33 @@ function evaluatePixel(samples) {
   }
   if (ndmi.length === 0 || ndvi.length === 0) return [NaN, NaN, 0];
   return [median(ndmi), median(ndvi), Math.min(ndmi.length, ndvi.length)];
+}
+"""
+
+# True colour for a person to look at: the per-pixel median of clear observations (no cloud, cloud
+# shadow, cirrus, saturation or missing data) of B04, B03 and B02, stretched as sqrt(3.5 x) so dark boreal
+# forest stays readable and bare ground stands out, returned as an 8-bit PNG. A pixel with no clear
+# observation is transparent.
+EVAL_S2_TRUE_COLOUR = """//VERSION=3
+function setup() {
+  return {input: [{bands: ["B02", "B03", "B04", "SCL", "dataMask"]}],
+          output: {bands: 4, sampleType: "AUTO"}, mosaicking: "ORBIT"};
+}
+var CLEAR = {2: 1, 4: 1, 5: 1, 6: 1, 7: 1, 11: 1};
+function median(v) {
+  v.sort(function (a, b) { return a - b; });
+  var m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+}
+function evaluatePixel(samples) {
+  var r = [], g = [], b = [];
+  for (var i = 0; i < samples.length; i++) {
+    var s = samples[i];
+    if (s.dataMask !== 1 || !CLEAR[s.SCL]) continue;
+    r.push(s.B04); g.push(s.B03); b.push(s.B02);
+  }
+  if (r.length === 0) return [0, 0, 0, 0];
+  return [Math.sqrt(3.5 * median(r)), Math.sqrt(3.5 * median(g)), Math.sqrt(3.5 * median(b)), 1];
 }
 """
 
@@ -108,8 +136,8 @@ class Cdse:
             self._expires = time.time() + float(payload.get("expires_in", 300))
         return self._token
 
-    def process(self, request: dict) -> bytes:
-        """Runs one Process API request and returns the GeoTIFF; retries throttling and server errors."""
+    def process(self, request: dict, accept: str = "image/tiff") -> bytes:
+        """Runs one Process API request and returns the image; retries throttling and server errors."""
         data = json.dumps(request).encode()
         for attempt in range(5):
             req = urllib.request.Request(
@@ -118,7 +146,7 @@ class Cdse:
                 headers={
                     "Authorization": f"Bearer {self._bearer()}",
                     "Content-Type": "application/json",
-                    "Accept": "image/tiff",
+                    "Accept": accept,
                     "User-Agent": USER_AGENT,
                 },
             )
@@ -161,6 +189,37 @@ def fetch_s2_summer(client: Cdse, box: Box, year: int, path: Path) -> Path:
         },
     }
     return _save(client.process(_request(box, data, EVAL_S2_SUMMER)), path)
+
+
+def fetch_s2_true_colour(client: Cdse, box: Box, year: int, path: Path, res_m: float = 10.0) -> Path:
+    """The summer's (1 June to 1 September) true-colour median at `res_m`, as a PNG cached at `path`."""
+    if path.exists():
+        return path
+    request = _request(box, {
+        "type": "sentinel-2-l2a",
+        "dataFilter": {
+            "timeRange": {"from": f"{year}-06-01T00:00:00Z", "to": f"{year}-09-01T00:00:00Z"},
+            "maxCloudCoverage": 80,
+        },
+    }, EVAL_S2_TRUE_COLOUR)
+    request["output"]["width"] = int(round((box.maxx - box.minx) / res_m))
+    request["output"]["height"] = int(round((box.maxy - box.miny) / res_m))
+    request["output"]["responses"][0]["format"]["type"] = "image/png"
+    content = client.process(request, accept="image/png")
+    if not content.startswith(PNG_SIGNATURE):
+        raise SystemExit(f"{path.name}: the response is not a PNG: {content[:200]!r}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(path.suffix + ".part")
+    part.write_bytes(content)
+    part.rename(path)
+    return path
+
+
+def png_size(content: bytes) -> tuple[int, int]:
+    """(width, height) from a PNG's header."""
+    if not content.startswith(PNG_SIGNATURE) or content[12:16] != b"IHDR":
+        raise ValueError("not a PNG")
+    return int.from_bytes(content[16:20], "big"), int.from_bytes(content[20:24], "big")
 
 
 def fetch_s1_month(client: Cdse, box: Box, year: int, month: int, path: Path) -> Path:

@@ -1,0 +1,62 @@
+# GridGuard: the database, the API and the web. The same file runs online and isolated.
+# Settings come from .env (copy .env.example). Memory limits keep the stack small on 8 GB machines.
+
+services:
+  db:
+    build: ./db
+    image: gridguard-db:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set in .env}
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c work_mem=8MB
+      -c maintenance_work_mem=64MB
+      -c max_connections=30
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Run once, in file-name order, on an empty volume (db/README.md).
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      # Over TCP: during the first start the image runs a socket-only server for the
+      # migrations, so only the real server answers here.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    mem_limit: 768m
+    restart: unless-stopped
+
+  api:
+    build: ./api
+    image: gridguard-api:dev
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    mem_limit: 256m
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    image: gridguard-web:dev
+    environment:
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:8000}
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    mem_limit: 64m
+    restart: unless-stopped
+
+volumes:
+  db-data:

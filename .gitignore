@@ -24,5 +24,6 @@ dist/
 .claude/worktrees/
 .claude/settings.local.json
 .claude/launch.json
+.claude/koodikanava.local.json
 .DS_Store
 Thumbs.db

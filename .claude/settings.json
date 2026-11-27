@@ -1,0 +1,19 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/koodikanava.mjs\" hook session-start", "timeout": 10 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/koodikanava.mjs\" hook prompt", "timeout": 10 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/koodikanava.mjs\" hook tool", "timeout": 10 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/koodikanava.mjs\" hook stop", "timeout": 20 }] }
+    ]
+  },
+  "permissions": {
+    "allow": ["Bash(node .claude/koodikanava.mjs say *)", "Bash(node .claude/koodikanava.mjs read *)"]
+  }
+}

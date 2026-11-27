@@ -133,6 +133,34 @@ phone. Per the workspace's guide (`cassini-2026.GUIDE`):
 - A longer text is a document `CASSINI-2026-MSG-<TOPIC>` with a line in the thread about it.
 - The thread and the status are read by people on phones: plain Finnish, no code, paths or ids.
 
+## Code channel (Atlas)
+
+Two people write code in this repository, each with their own Claude Code session. The sessions
+talk through Atlas's code channel so neither has to check the other's state by hand. Only the two
+coders read it; the rest of the team does not.
+
+- **What you see:** at session start, the channel's state and its last lines; at the start of each
+  request, the other member's new lines; during a long turn, new lines at most every two minutes.
+  A line looks like `#12 21:58 janne [done] feat/grid-api PR 14 @a1b2c3d: API returns 503 on empty grid`.
+  `[git]` lines are written by a hook from the repository's state; the rest by a session.
+- **What you write:** after every change, merge, push, or when you start, get blocked or need the
+  other member, post ONE line, in English, short and technical:
+
+  ```
+  node .claude/koodikanava.mjs say --tila <working|blocked|needs-review|done|handoff|question> [--pr N] "text"
+  ```
+
+  Say what changed and what the other needs to know or do (a branch to rebase on, a PR to review, a
+  file you are editing so they stay off it). At most 500 characters; put the rest in the PR. Never a
+  secret, a key or a password: the channel refuses one and writes nothing. Branch and commit are
+  added automatically.
+- **Act on it:** if the other member says they are editing a file, a branch or an interface you were
+  about to change, say so in the channel before you touch it. A `blocked` or `question` line from the
+  other member is for you: answer it in the channel.
+- **Read more:** `node .claude/koodikanava.mjs read [--raja N]`.
+- **If it says NOT AVAILABLE**, the line names the cause (no key, or the server's answer). Tell your
+  person once; do not retry in a loop.
+
 ## Working practice
 
 - **Who is at the keyboard:** `gh api user --jq .login` at session start tells whose session this

@@ -1,0 +1,46 @@
+import os
+
+os.environ.setdefault("DATABASE_URL", "postgresql://unused@localhost/unused")
+
+from app.main import event_json, event_reason  # noqa: E402
+
+
+def test_reason_explained_names_the_explainer():
+    assert event_reason("explained", "forest_use_declaration", []) == "Explained by forest use declaration"
+
+
+def test_reason_unexplained_without_explainer():
+    assert event_reason("unexplained", None, []) == "No explainer covers the change"
+
+
+def test_reason_lists_every_rejection():
+    text = event_reason("unexplained", "forest_use_declaration", ["wider_than_declared", "before_declaration"])
+    assert text == (
+        "Not explained: forest use declaration rejected, the change is wider than declared, "
+        "the change began before the declaration"
+    )
+
+
+def test_reason_unchecked_never_reads_as_a_pass():
+    assert event_reason("unchecked", None, []).startswith("Unchecked")
+    assert event_reason("unchecked", "weather", []) == "Unchecked: weather disturbs the measurement"
+
+
+def row(**over):
+    base = {
+        "event_id": 7, "state": "unexplained", "exp_kind": None, "explanation_rejected": [],
+        "recommended_action": "visit",
+        "action_costs": {"visit": {"eur": 650, "delay_h": 24}, "image": {"eur": 900, "delay_h": 48}},
+    }
+    base.update(over)
+    return base
+
+
+def test_price_of_the_recommended_action():
+    out = event_json(row())
+    assert (out["price_eur"], out["delay_h"]) == (650, 24)
+
+
+def test_no_action_means_no_price():
+    out = event_json(row(recommended_action=None, action_costs=None))
+    assert (out["price_eur"], out["delay_h"]) == (None, None)

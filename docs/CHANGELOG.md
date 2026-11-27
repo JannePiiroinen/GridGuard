@@ -121,6 +121,17 @@ and each session writes only under its own.
   crisis moment view replaces the fault bar in his part after Saturday's gate. Atlas timeline version 5:
   the repository wait closed, the approved request text kept as he decided it.
 
+### Janne
+
+- The Docker Compose skeleton (S-3): `db` (PostgreSQL 16 with PostGIS 3.7 from the Debian packages,
+  native arm64), `api` (FastAPI, `GET /health` only) and `web` (MapLibre GL JS 4.7.1, a dark map over
+  Finland, the health in the bar). No tables; the migrations are S-2. Measured on the MacBook Pro M3
+  (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
+  `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
+  db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- `/health` returns `status` and `db` for now, not yet the contract's fields (`mode`, `data_age_h`,
+  `ledger_head` and the rest), which need the tables.
+
 ## 26.11.2026 (before the event, documentation only)
 
 ### Petri

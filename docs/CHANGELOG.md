@@ -101,6 +101,36 @@ and each session writes only under its own.
 - Fingrid's second expert (Friday evening, told by Petri): a mapping with ICEYE once a year, possibly partly funded
   through an EU project, was not ruled out, and the interest was above all in false alarms. Recorded in the Atlas
   thread; decisions T37, T38 and P6 are drafts.
+- P-2, the monthly-mosaic part, near midnight: `gg-layers s1` (`engine/src/ggengine/radar.py`). Each pixel of the
+  47 mosaics is compared with itself: the normal is its own median of each calendar month over the baseline (to
+  8/2025, 34 months), the spread is how well its other years predict a month (median spread 0.86 dB in VH, 0.80 dB in
+  VV), and z is taken for the 13 months 9/2025 to 9/2026. First measured, then built:
+  - Felling beside the line lowers VH by about two standard deviations by May to July 2026 (mean z -2.0 to -2.3) and
+    VV by about 1.5; in monthly mosaics it stays darker into September, it does not turn brighter in autumn.
+  - Clearing in the right-of-way does not show in VH (as the night's exploration found) but raises VV from June on
+    (against unchanged right-of-way +0.7 standard deviations in June, +1.0 in July, +1.4 in August and September),
+    which the exploration did not look at.
+  - The forest strip is a poor reference for the open right-of-way: unchanged right-of-way pixels read up to +1.0
+    standard deviations in February and +0.7 in August against it. The reference is therefore the same kind of
+    ground in the neighbouring spans (60 on each side, the span itself left out), month by month.
+  - The score sums the months of VV and VH with signed weights (the mean z where Sentinel-2 saw change minus where
+    it saw none, learned with the evaluated span left out) and is scaled by the unchanged pixels of the other spans.
+    A pixel is flagged at 2.5, patches under 3 pixels are dropped, and the span's measure is the flagged area in
+    its corridor.
+  Measured on the demo line, each span scored without its own labels: in the right-of-way 29% of the 607 pixels where
+  Sentinel-2 saw change are flagged against 3.1% of the 8,182 where it saw none (38% and 5.4% at 2.0); beside the
+  corridor 54% of 756 against 2.4% of 22,523. Per span: all 131 checked, 49 flagged (12.2 ha); of the 73 spans with
+  Sentinel-2 change the radar confirms 40 and is silent on 33, and it flags 9 of the 58 others. The result does not
+  hinge on the reference window (8, 20 or all spans: 27-29% against 2.9-3.1%). Said as it is: the labels are
+  Sentinel-2's own, so "false" here means "not seen by Sentinel-2", and the weights come from the same line and year.
+  About 11 seconds for the line, no new download.
+- The radar in the event (`events.py`): a confirming source that checked the span adds ln(1/p) to the score, the
+  threshold is taken for that number of sources (3.769 for one, 5.666 for two at capacity 3), and the event's p is the
+  chance of a score that high with no change (the Gamma tail, Fisher's combination). The radar never raises or clears
+  an event alone (decision P7, a draft). On the local database: 74 events as before, 40 unexplained ones confirmed by
+  the radar; the hybrid queue at `normal` is now S-111 (1.04 ha and 0.56 ha by radar, p 0.0017) and S-056 (0.40 ha
+  and 0.76 ha, p 0.011), and S-042 and S-053, which only Sentinel-2 saw, moved to the maintenance queue. A rerun wrote
+  nothing; `ledger_verify()` checked 165 links, none bad. 17 new unit tests, 57 in all.
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.
 - Sentinel-1 per pixel at 10 m (T18): with two orbits kept apart (ascending 160, descending 51) and a

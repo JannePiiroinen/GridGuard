@@ -149,6 +149,49 @@ def test_an_image_is_ordered_first_only_when_it_is_cheaper_per_residual_than_a_v
     assert alone["S-020"].recommended_action == "visit"
 
 
+def with_radar(spans: list[events.SpanInput], flagged: dict[str, float], unchecked: tuple[str, ...] = ()):
+    """The same spans, each with a second source that checked it and flagged the given areas."""
+    return [events.SpanInput(s.span_id, s.obs_id, s.layer, s.checked, s.changed_m2, s.criticality, s.visit_cost_eur,
+                             s.next_free_pass_at, s.x, s.y,
+                             (events.Confirmation("radar", 5000 + i, s.span_id not in unchecked,
+                                                  flagged.get(s.span_id, 0.0)),))
+            for i, s in enumerate(spans)]
+
+
+def test_two_sources_that_agree_make_the_alarm_and_a_silent_second_source_holds_it_back():
+    # The largest change (S-020) is seen by the first source only; S-016 is seen by both.
+    evs = by_span(events.evaluate(with_radar(line(), {"S-016": 2400.0, "S-013": 400.0}), params(capacity_hybrid=2),
+                                  "normal", NOW))
+    assert evs["S-016"].queue == "hybrid"
+    assert evs["S-020"].queue == "maintenance", "one source alone is not an alarm when a second one looked"
+    assert evs["S-020"].recommended_action == "wait_free"
+    alone = by_span(events.evaluate(line(), params(capacity_hybrid=2), "normal", NOW))
+    assert alone["S-020"].queue == "hybrid", "with one source only, its largest change is the alarm"
+
+
+def test_the_events_p_is_the_chance_of_its_score_with_no_change():
+    evs = by_span(events.evaluate(with_radar(line(), {"S-016": 2400.0, "S-013": 400.0}), params(), "normal", NOW))
+    e = evs["S-016"]
+    # First source: 5 of 20 spans changed at least as much; second: 1 of 20 flagged at least as much.
+    assert e.score == pytest.approx(math.log(20 / 5) + math.log(20 / 1), abs=1e-4)
+    assert e.p == pytest.approx(math.exp(-e.score) * (1 + e.score), abs=1e-5)
+    quiet = evs["S-020"]  # the second source checked it and saw nothing: its p is 1 and adds nothing
+    assert quiet.score == pytest.approx(math.log(20), abs=1e-4)
+    assert quiet.p == pytest.approx(math.exp(-quiet.score) * (1 + quiet.score), abs=1e-5)
+
+
+def test_a_second_source_that_could_not_check_the_span_changes_nothing():
+    spans = with_radar(line(), {"S-016": 2400.0}, unchecked=("S-020",))
+    evs = by_span(events.evaluate(spans, params(capacity_hybrid=2), "normal", NOW))
+    e = evs["S-020"]
+    assert e.queue == "hybrid" and e.p == pytest.approx(1 / 20), "judged as a single source"
+
+
+def test_a_second_source_never_raises_an_event_alone():
+    evs = by_span(events.evaluate(with_radar(line(), {"S-003": 9999.0}), params(), "normal", NOW))
+    assert "S-003" not in evs, "the first source checked S-003 and saw no change"
+
+
 def test_the_same_inputs_give_the_same_events():
     assert events.evaluate(line(), params(), "normal", NOW) == events.evaluate(list(reversed(line())), params(), "normal", NOW)
 

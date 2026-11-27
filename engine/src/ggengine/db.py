@@ -6,7 +6,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from shapely.geometry import LineString, MultiLineString
 
-from .events import Params, Plan, SpanInput
+from .events import Confirmation, Params, Plan, SpanInput
 from .grid import Span, Tower
 
 
@@ -191,8 +191,20 @@ def read_level(conn: psycopg.Connection) -> str:
     return row[0] if row else "normal"
 
 
-def read_event_inputs(conn: psycopg.Connection, source: str) -> list[SpanInput]:
-    """Each span's newest real observation from `source`, with what the decision needs from the span."""
+def read_event_inputs(conn: psycopg.Connection, source: str, confirming: tuple[str, ...] = ()) -> list[SpanInput]:
+    """Each span's newest real observation from `source`, with what the decision needs from the span and
+    the newest real observation of each confirming source."""
+    second: dict[str, list[Confirmation]] = {}
+    for sid, src, obs_id, checked, area in conn.execute(
+        """
+        SELECT DISTINCT ON (span_id, source) span_id, source, obs_id, magnitude IS NOT NULL, coalesce(area_m2, 0)
+        FROM observation
+        WHERE source = ANY(%s) AND NOT simulated
+        ORDER BY span_id, source, t_end DESC, obs_id DESC
+        """,
+        (list(confirming),),
+    ).fetchall():
+        second.setdefault(sid, []).append(Confirmation(src, obs_id, checked, float(area)))
     rows = conn.execute(
         """
         SELECT DISTINCT ON (o.span_id)
@@ -207,7 +219,8 @@ def read_event_inputs(conn: psycopg.Connection, source: str) -> list[SpanInput]:
     ).fetchall()
     return [
         SpanInput(sid, obs_id, layer, checked, float(area), float(crit),
-                  float(visit) if visit is not None else None, next_pass, float(x), float(y))
+                  float(visit) if visit is not None else None, next_pass, float(x), float(y),
+                  tuple(second.get(sid, ())))
         for sid, obs_id, layer, checked, area, crit, visit, next_pass, x, y in rows
     ]
 

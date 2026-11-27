@@ -70,6 +70,19 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers s2)
    ```
 
+   Optionally, the radar as a second source (the same Copernicus account): fetch the Sentinel-1 monthly
+   mosaics of the line once (47 months, about 126 MB, cached under `data/raw/`), then score each span
+   against every pixel's own normal. The score confirms a Sentinel-2 change; it never raises an event
+   alone.
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1-fetch)
+   ```
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1)
+   ```
+
    Each span's next free Sentinel-1 pass comes from ESA's published acquisition plans
    (`GG_S1_PLANS_PAGE` in `.env`, no key):
 
@@ -79,7 +92,7 @@ The map is empty until the demo line is in the database. With the stack running,
 
 3. Turn the observations of step 2 into events: each span with a change becomes an `unexplained` event
    with its probability, score, queue and the options a person chooses from, and a span that could not
-   be checked becomes `unchecked`. The prices and capacities come from `data/cost_params.json` (estimates
+   be checked becomes `unchecked`. Where the radar also looked, its evidence is added to the score. The prices and capacities come from `data/cost_params.json` (estimates
    until the operator gives its own). No account is needed; a rerun updates the events in place and
    deletes nothing.
 

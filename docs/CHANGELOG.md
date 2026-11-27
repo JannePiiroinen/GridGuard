@@ -142,6 +142,12 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- Seed rows (S-2, Janne's part): `db/seed/001_demo_events.sql`, applied by `db/seed.sh` on top of
+  the loaded line, all `simulated`: one readiness row (normal), 12 events on real spans (5 explained,
+  3 unexplained in the maintenance queue, 2 in the hybrid queue, 2 unchecked), their 12 observations,
+  8 explainers (two explanations rejected: wider than declared, before the declaration), and two field
+  reports on the same event. `action_costs` is `{"<action>": {"eur", "delay_h"}}` for wait_free,
+  image and visit. Measured: `ledger_verify()` passes over 15 rows; a second run changes nothing.
 - The map shows the line and its spans (J-1): `GET /spans?bbox=` serves the spans as GeoJSON in
   EPSG:4326 with the terrain fields and the next free pass (400 with the reason for a malformed box,
   503 without the database); the web draws them, fits the view to the line and shows a span's id,

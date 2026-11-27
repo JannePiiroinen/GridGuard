@@ -63,3 +63,85 @@ def grid_main() -> None:
     else:
         summary["written_to_database"] = False
     print(json.dumps(summary, indent=2))
+
+
+def layers_main() -> None:
+    """gg-layers s2 | s1-fetch: the change layers for the spans in DATABASE_URL."""
+    import argparse
+
+    import psycopg
+    import rasterio
+
+    from . import layers, sentinel
+    from .db import read_span_zones, replace_observations
+
+    parser = argparse.ArgumentParser(prog="gg-layers")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    s2 = sub.add_parser("s2", help="Sentinel-2 summer change per span, written as observations")
+    s2.add_argument("--before", type=int, default=2025)
+    s2.add_argument("--after", type=int, default=2026)
+    s1 = sub.add_parser("s1-fetch", help="Sentinel-1 monthly mosaics for the whole line")
+    s1.add_argument("--from-month", default="2022-11")
+    s1.add_argument("--to-month", default="2026-10")
+    args = parser.parse_args()
+
+    url = sources.env("DATABASE_URL")
+    with psycopg.connect(url) as conn:
+        zones = [layers.SpanZones.from_wkt_3067(*r) for r in read_span_zones(conn, grid.REFERENCE_OUTER_M)]
+    if not zones:
+        raise SystemExit("no spans in the database; run gg-grid first")
+    client = sentinel.Cdse()
+
+    if args.cmd == "s1-fetch":
+        bounds = [z.zone.bounds for z in zones]
+        box = sentinel.Box.snapped(min(b[0] for b in bounds), min(b[1] for b in bounds),
+                                   max(b[2] for b in bounds), max(b[3] for b in bounds))
+        y, m = map(int, args.from_month.split("-"))
+        y1, m1 = map(int, args.to_month.split("-"))
+        folder = RAW / "s1" / f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}"
+        months = {}
+        while (y, m) <= (y1, m1):
+            path = sentinel.fetch_s1_month(client, box, y, m, folder / f"{y}-{m:02d}.tif")
+            with rasterio.open(path) as ds:
+                vh = ds.read(2)
+            months[f"{y}-{m:02d}"] = round(float(np_finite_share(vh)), 3)
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        print(json.dumps({"box_px": [box.width, box.height], "folder": str(folder.relative_to(ROOT)),
+                          "months": len(months), "valid_share_by_month": months}, indent=2))
+        return
+
+    # s2: tiles of six consecutive spans, each tile the snapped bounds of its spans' zones.
+    results: list[layers.SpanChange] = []
+    for i in range(0, len(zones), 6):
+        chunk = zones[i:i + 6]
+        b = [z.zone.bounds for z in chunk]
+        box = sentinel.Box.snapped(min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b))
+        name = f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}.tif"
+        arrays, tf = [], None
+        for year in (args.before, args.after):
+            path = sentinel.fetch_s2_summer(client, box, year, RAW / "s2" / str(year) / name)
+            with rasterio.open(path) as ds:
+                arrays.append(ds.read())
+                tf = ds.transform
+        for z in chunk:
+            results.append(layers.span_change(z, arrays[0], arrays[1], tf))
+
+    t_start, t_end = f"{args.before}-06-01", f"{args.after}-08-31"
+    rows = [(r.span_id, r.residual, r.changed_m2, r.geom_3067.wkt if r.geom_3067 else None) for r in results]
+    with psycopg.connect(url) as conn:
+        replace_observations(conn, layers.S2_SOURCE, "terrain", t_start, t_end, rows)
+    checked = [r for r in results if r.checked]
+    print(json.dumps({
+        "spans": len(results),
+        "checked": len(checked),
+        "unchecked": len(results) - len(checked),
+        "spans_with_change": sum(1 for r in checked if r.changed_m2),
+        "changed_ha_in_corridor": round(sum(r.changed_m2 or 0 for r in checked) / 10000, 2),
+        "window": [t_start, t_end],
+    }, indent=2))
+
+
+def np_finite_share(a) -> float:
+    import numpy as np
+
+    return float(np.isfinite(a).mean()) if a.size else 0.0

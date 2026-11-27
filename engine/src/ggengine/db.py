@@ -57,3 +57,40 @@ def upsert_grid(
                     for s in spans
                 ],
             )
+
+
+def read_span_zones(conn: psycopg.Connection, zone_m: float) -> list[tuple[str, str, str, str]]:
+    """(span_id, corridor WKT, reference WKT, zone WKT) in EPSG:3067, in span order."""
+    rows = conn.execute(
+        """
+        SELECT span_id, ST_AsText(corridor_geom), ST_AsText(reference_geom),
+               ST_AsText(ST_Buffer(geom, %s, 'endcap=flat'))
+        FROM span ORDER BY span_id
+        """,
+        (zone_m,),
+    ).fetchall()
+    return [tuple(r) for r in rows]
+
+
+def replace_observations(
+    conn: psycopg.Connection,
+    source: str,
+    layer: str,
+    t_start: str,
+    t_end: str,
+    rows: list[tuple[str, float | None, float | None, str | None]],
+) -> None:
+    """Replaces this source's observations for the window: (span_id, magnitude, area_m2, geom WKT or None)."""
+    with conn.transaction():
+        conn.execute(
+            "DELETE FROM observation WHERE source = %s AND t_start = %s AND t_end = %s",
+            (source, t_start, t_end),
+        )
+        with conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO observation (span_id, layer, source, t_start, t_end, magnitude, area_m2, geom)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, ST_GeomFromText(%s, 3067))
+                """,
+                [(sid, layer, source, t_start, t_end, mag, area, geom) for sid, mag, area, geom in rows],
+            )

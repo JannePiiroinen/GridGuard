@@ -66,6 +66,42 @@ def test_a_declaration_elsewhere_or_no_declaration_leaves_the_change_unexplained
         assert (e.explained, e.explainer, e.rejected) == (False, None, ())
 
 
+BARE = box(0, 0, 60, 40)  # 60% of the change ended as bare ground
+
+
+def test_bare_ground_where_a_felling_was_declared_is_another_kind_of_change():
+    felling = declaration(box(-50, -50, 150, 90))  # purpose 1, practice 5: a felling
+    e = explainers.explain(CHANGE, T0, T1, [felling], BARE)
+    assert not e.explained and e.rejected == ("different_kind",) and e.explainer is felling
+    assert e.covered_share == 0.0
+    assert explainers.explain(CHANGE, T0, T1, [felling]).explained, "without the bare ground it explains"
+    assert explainers.explain(CHANGE, T0, T1, [felling], box(0, 0, 40, 40)).explained, "40% bare is still a felling"
+
+
+def test_a_declared_land_use_change_explains_bare_ground():
+    land_use = declaration(box(-50, -50, 150, 90), version="purpose-5 practice-9")
+    e = explainers.explain(CHANGE, T0, T1, [land_use], BARE)
+    assert e.explained and e.rejected == ()
+
+
+def test_the_kind_is_judged_on_what_each_explainer_covers():
+    # The western declaration covers only bare ground; the eastern one only the green part.
+    west = declaration(box(-50, -50, 50, 90), source="metsakeskus:forestusedeclaration.1")
+    east = declaration(box(70, -50, 150, 90), source="metsakeskus:forestusedeclaration.2")
+    e = explainers.explain(CHANGE, T0, T1, [west, east], BARE)
+    assert not e.explained and e.rejected == ("wider_than_declared", "different_kind")
+    assert e.covered_share == pytest.approx(0.4), "only the east one holds: x 60 to 100 with the tolerance"
+    assert e.explainer is west, "the event names the claim that covers most, held or not"
+
+
+def test_the_work_lists_clearing_does_not_explain_earthworks_either():
+    spans = [("S-002", box(-40, -100, 160, 140))]
+    rows = explainers.worklist(spans, LineString([(50, -500), (50, 500)]), 60.0, "S-001", "S-009", T0, T1)
+    assert explainers.explain(CHANGE, T0, T1, rows).explained
+    e = explainers.explain(CHANGE, T0, T1, rows, BARE)
+    assert not e.explained and e.rejected == ("different_kind",)
+
+
 def test_the_same_claims_give_the_same_verdict_in_any_order():
     a = declaration(box(-50, -50, 30, 90), source="metsakeskus:forestusedeclaration.1")
     b = declaration(box(20, -50, 60, 90), source="metsakeskus:forestusedeclaration.2")
@@ -108,3 +144,6 @@ def test_the_explained_area_counts_only_claims_that_hold():
     late = declaration(box(-50, -50, 150, 90), arrived=datetime(2026, 10, 5, tzinfo=UTC), source="metsakeskus:x.2")
     assert explainers.area_explained([(CHANGE, T0, T1)], [half, late]) == pytest.approx(2000)
     assert explainers.area_explained([(CHANGE, T0, T1)], []) == 0.0
+    felling = declaration(box(-50, -50, 150, 90), source="metsakeskus:x.3")
+    assert explainers.area_explained([(CHANGE, T0, T1)], [felling]) == pytest.approx(4000)
+    assert explainers.area_explained([(CHANGE, T0, T1, BARE)], [felling]) == 0.0, "another kind explains no area"

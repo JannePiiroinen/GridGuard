@@ -9,7 +9,9 @@ An explainer does not vouch for itself. A change is explained only when the clai
   years from its arrival; one that had run out before the window began is not a candidate at all, and one
   that arrived only after the change was seen is `before_declaration`: it explains nothing.
 
-The third check of decision P4, a change of another kind than declared, is not here yet.
+- *What.* A felling or a clearing leaves slash and ground vegetation; bare soil or earthworks is another kind
+  of change. Where at least `BARE_SHARE_MIN` of what an explainer covers ended as bare ground (layers.py), its
+  claim is `different_kind`. A declaration of land-use change is the exception: bare ground is what it declares.
 
 The operator's own work list is simulated in the demo and always marked so: one row per span of a stated
 section, the right-of-way of the parallel 110 kV line inside the span's corridor. Because the same checks
@@ -31,6 +33,7 @@ from shapely.ops import unary_union
 TOLERANCE_M = 10.0  # the positional tolerance between a register's polygon and a 20 m pixel
 COVER_MIN = 0.8  # the share of the changed area explainers must cover to explain the change
 DECLARATION_VALID_YEARS = 3  # a forest-use declaration is valid three years from its arrival
+BARE_SHARE_MIN = 0.5  # the share of bare ground in what an explainer covers that makes it another kind of change
 
 DECLARATION = "forest_use_declaration"
 WORKLIST = "operator_worklist"
@@ -57,6 +60,11 @@ class Explainer:
     def own_project(self) -> bool:
         """A declaration filed with the purpose code of the grid company's own project (decision T32)."""
         return self.kind == DECLARATION and (self.version or "").startswith(f"purpose-{OWN_PROJECT_PURPOSE} ")
+
+    @property
+    def declares_bare_ground(self) -> bool:
+        """A declaration of land-use change: felling that ends as bare ground is what it says."""
+        return self.own_project
 
 
 def declarations(features: list[dict], valid_at: datetime) -> list[Explainer]:
@@ -108,39 +116,52 @@ class Explanation:
     rejected: tuple[str, ...]  # why the change is not explained, when a claim was made
 
 
-def explain(change: BaseGeometry, t_start: datetime, t_end: datetime, candidates: list[Explainer]) -> Explanation:
-    """Whether the explainers explain a change seen between `t_start` and `t_end`."""
-    area = change.area
-    if area <= 0:
-        return Explanation(False, None, 0.0, ())
-    holding, late = [], []
+def _claims(change: BaseGeometry, t_start: datetime, t_end: datetime, candidates: list[Explainer],
+            bare: BaseGeometry | None) -> tuple[list, list, list]:
+    """The claims on a change as (covered area, source, explainer, covered part): those that hold, those that
+    arrived too late and those that declare another kind of change."""
+    holding, late, other_kind = [], [], []
     for e in candidates:
         part = change.intersection(e.geom.buffer(TOLERANCE_M))
         if part.is_empty or part.area <= 0:
             continue
         if e.valid_to is not None and e.valid_to < t_start:
             continue  # it had run out before the change could begin: no claim
+        claim = (part.area, e.source, e, part)
         if e.valid_from is not None and e.valid_from > t_end:
-            late.append((part.area, e.source, e, part))
-            continue
-        holding.append((part.area, e.source, e, part))
+            late.append(claim)
+        elif (bare is not None and not bare.is_empty and not e.declares_bare_ground
+              and part.intersection(bare).area / part.area >= BARE_SHARE_MIN):
+            other_kind.append(claim)
+        else:
+            holding.append(claim)
+    return holding, late, other_kind
+
+
+def explain(change: BaseGeometry, t_start: datetime, t_end: datetime, candidates: list[Explainer],
+            bare: BaseGeometry | None = None) -> Explanation:
+    """Whether the explainers explain a change seen between `t_start` and `t_end`; `bare` is the part of the
+    change that ended as bare ground."""
+    area = change.area
+    if area <= 0:
+        return Explanation(False, None, 0.0, ())
+    holding, late, other_kind = _claims(change, t_start, t_end, candidates, bare)
     covered = min(1.0, unary_union([part for *_, part in holding]).area / area) if holding else 0.0
     if covered >= COVER_MIN:
         return Explanation(True, max(holding, key=lambda t: t[:2])[2], round(covered, 4), ())
-    reasons = (("wider_than_declared",) if holding else ()) + (("before_declaration",) if late else ())
-    claims = holding + late
+    reasons = ((("wider_than_declared",) if holding else ()) + (("before_declaration",) if late else ())
+               + (("different_kind",) if other_kind else ()))
+    claims = holding + late + other_kind
     named = max(claims, key=lambda t: t[:2])[2] if claims else None
     return Explanation(False, named, round(covered, 4), reasons)
 
 
-def area_explained(changes: list[tuple[BaseGeometry, datetime, datetime]], candidates: list[Explainer]) -> float:
-    """The changed area (m2) inside explainers that hold, over all changes: the explanation rate by area."""
+def area_explained(changes: list[tuple], candidates: list[Explainer]) -> float:
+    """The changed area (m2) inside explainers that hold, over all changes: the explanation rate by area.
+    Each change is (changed pixels, t_start, t_end) or (changed pixels, t_start, t_end, bare ground)."""
     total = 0.0
-    for change, t_start, t_end in changes:
-        parts = [change.intersection(e.geom.buffer(TOLERANCE_M)) for e in candidates
-                 if not (e.valid_to is not None and e.valid_to < t_start)
-                 and not (e.valid_from is not None and e.valid_from > t_end)]
-        parts = [p for p in parts if not p.is_empty]
-        if parts:
-            total += unary_union(parts).area
+    for change, t_start, t_end, *rest in changes:
+        holding, _, _ = _claims(change, t_start, t_end, candidates, rest[0] if rest else None)
+        if holding:
+            total += unary_union([part for *_, part in holding]).area
     return total

@@ -110,8 +110,9 @@ The map is empty until the demo line is in the database. With the stack running,
    with its probability, score, queue and the options a person chooses from, and a span that could not
    be checked becomes `unchecked`. Where the radar also looked, its evidence is added to the score. A
    change is `explained` only when an explainer's claim fits it: at least 80% of the changed area inside
-   what was declared, and the declaration valid when the change was seen. A claim that does not fit stays
-   on the event with the reason. The prices and capacities come from `data/cost_params.json` (estimates
+   what was declared, the declaration valid when the change was seen, and the change of the declared kind
+   (bare ground where a felling was declared is not). A claim that does not fit stays on the event with
+   the reason. The prices and capacities come from `data/cost_params.json` (estimates
    until the operator gives its own). No account is needed; a rerun updates the events in place and
    deletes nothing.
 

@@ -30,6 +30,11 @@ MIN_VALID_SHARE = 0.5  # below this share of valid corridor pixels the span is u
 PIXEL_M2 = 400.0
 
 S2_SOURCE = "sentinel-2-l2a:ndmi-summer"
+# Bare ground: a changed pixel whose vegetation index in the summer after is under this. A felled stand keeps
+# slash and ground vegetation (on the demo line the changed pixels' median is 0.55); bare soil, gravel and
+# earthworks do not. What an explainer may explain depends on it (decision P4, explainers.py).
+BARE_NDVI_MAX = 0.25
+S2_BARE_SOURCE = "sentinel-2-l2a:bare-ground-summer"
 
 _TO_UTM = Transformer.from_crs("EPSG:3067", "EPSG:32635", always_xy=True)
 _TO_3067 = Transformer.from_crs("EPSG:32635", "EPSG:3067", always_xy=True)
@@ -68,6 +73,8 @@ class SpanChange:
     changed_m2: float | None  # changed area inside the corridor
     residual: float | None  # median NDMI change in the corridor minus that in the reference strip
     geom_3067: MultiPolygon | None  # the changed pixels inside the corridor
+    bare_m2: float | None = None  # the part of the changed area that ended as bare ground
+    bare_geom_3067: MultiPolygon | None = None
 
 
 def changed_pixels(before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -116,8 +123,10 @@ def span_change(zones: SpanZones, before: np.ndarray, after: np.ndarray, tf) -> 
     if ref_valid.any():
         residual -= float(np.nanmedian(delta[ref_valid]))
 
+    with np.errstate(invalid="ignore"):
+        bare = in_corridor & (after[1] < BARE_NDVI_MAX)
     return SpanChange(zones.span_id, True, valid_share, float(in_corridor.sum() * PIXEL_M2), residual,
-                      pixels_geom(in_corridor, tf))
+                      pixels_geom(in_corridor, tf), float(bare.sum() * PIXEL_M2), pixels_geom(bare, tf))
 
 
 def pixels_geom(pixels: np.ndarray, tf) -> MultiPolygon | None:

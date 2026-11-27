@@ -1,11 +1,11 @@
 // Keeps the field page on the phone, so it opens without a network.
 // The page and its files come from the cache first; the API is never cached here (the page keeps
 // its own task list and outbox).
-const CACHE = "gridguard-field-v1";
+const CACHE = "gridguard-field-v2";
 const SHELL = [
   "field.html", "common.css", "config.js",
   "vendor/maplibre-gl.js", "vendor/maplibre-gl.css",
-  "vendor/fonts/ibm-plex-sans-400.woff2", "vendor/fonts/ibm-plex-sans-600.woff2", "vendor/fonts/ibm-plex-mono-500.woff2",
+  "vendor/fonts/inter-400.woff2", "vendor/fonts/inter-600.woff2", "vendor/fonts/inter-700.woff2",
 ];
 
 self.addEventListener("install", (event) => {

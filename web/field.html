@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0E151B">
+  <meta name="theme-color" content="#f3f6f8">
   <title>Field · GridGuard</title>
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
   <link rel="stylesheet" href="common.css">
@@ -14,8 +14,8 @@
 
     .app > section { flex: 1; }
     .banner { display: flex; align-items: center; gap: 10px; padding: 10px 16px; font-size: 13px; }
-    .banner.offline { background: #3A2A12; color: #FCE7C8; }
-    .banner.online { background: #15291F; color: #9FE0B8; border-bottom: 1px solid #2C5A40; }
+    .banner.offline { background: #fff4e5; color: #7a4a00; }
+    .banner.online { background: #e6f4ec; color: #1d6b40; border-bottom: 1px solid #9fd3b4; }
     .banner .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     .banner.offline .dot { background: var(--unexplained); }
     .banner.online .dot { background: var(--ok); }
@@ -45,20 +45,20 @@
     .card-title { font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
     .towers { display: flex; gap: 8px; }
     .towers label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
-      border-radius: 8px; border: 1px solid #3A4A56; background: var(--bg); cursor: pointer; font-family: var(--mono); }
+      border-radius: 8px; border: 1px solid #aebac2; background: var(--bg); cursor: pointer; font-family: var(--mono); }
     .towers input { accent-color: var(--unexplained); }
     .towers label:has(input:checked) { border: 2px solid var(--unexplained); }
-    textarea { width: 100%; min-height: 64px; resize: vertical; border-radius: 8px; border: 1px solid #3A4A56;
+    textarea { width: 100%; min-height: 64px; resize: vertical; border-radius: 8px; border: 1px solid #aebac2;
       background: var(--bg); color: var(--text); font: inherit; padding: 8px 10px; }
     label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 
     .answers { display: flex; flex-direction: column; gap: 8px; }
     .answers .row { display: flex; gap: 8px; }
     .btn { min-height: 48px; border-radius: 10px; font: inherit; font-size: 15px; cursor: pointer; flex: 1;
-      border: 1px solid #3A4A56; background: var(--panel); color: var(--text); }
+      border: 1px solid #aebac2; background: var(--panel); color: var(--text); }
     .btn.primary { min-height: 52px; border: none; background: var(--unexplained); color: var(--bg); font-size: 16px; font-weight: 600; }
     .btn:disabled { opacity: 0.5; cursor: default; }
-    .saved { padding: 12px; border-radius: 10px; background: #15291F; border: 1px solid #2C5A40; color: #9FE0B8; font-size: 14px; }
+    .saved { padding: 12px; border-radius: 10px; background: #e6f4ec; border: 1px solid #9fd3b4; color: #1d6b40; font-size: 14px; }
 
     .outbox { display: flex; flex-direction: column; gap: 10px; }
     .item { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px;
@@ -263,8 +263,8 @@
 
     function drawMap(t) {
       const style = navigator.onLine && reachable
-        ? "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
-        : { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#1A2622" } }] };
+        ? "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
+        : { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#eaeef1" } }] };
       if (map) map.remove();
       map = new maplibregl.Map({ container: "map", style, attributionControl: { compact: true }, interactive: true });
       map.on("error", () => {}); // a missing base map tile must not break the task view
@@ -274,10 +274,10 @@
         map.addSource("span", { type: "geojson", data: fc([t.span_geom]) });
         map.addSource("towers", { type: "geojson", data: fc([{ type: "Point", coordinates: t.tower_a_lonlat }, { type: "Point", coordinates: t.tower_b_lonlat }]) });
         map.addSource("me", { type: "geojson", data: fc([]) });
-        map.addLayer({ id: "change", type: "fill", source: "change", paint: { "fill-color": "#F08A4B", "fill-opacity": 0.55 } });
-        map.addLayer({ id: "span", type: "line", source: "span", paint: { "line-color": "#E6ECEF", "line-width": 3 } });
-        map.addLayer({ id: "towers", type: "circle", source: "towers", paint: { "circle-radius": 6, "circle-color": "#16212A", "circle-stroke-color": "#E6ECEF", "circle-stroke-width": 2.5 } });
-        map.addLayer({ id: "me", type: "circle", source: "me", paint: { "circle-radius": 7, "circle-color": "#6E9BE0", "circle-stroke-color": "#16212A", "circle-stroke-width": 2.5 } });
+        map.addLayer({ id: "change", type: "fill", source: "change", paint: { "fill-color": "#d4121e", "fill-opacity": 0.55 } });
+        map.addLayer({ id: "span", type: "line", source: "span", paint: { "line-color": "#3d5560", "line-width": 3 } });
+        map.addLayer({ id: "towers", type: "circle", source: "towers", paint: { "circle-radius": 6, "circle-color": "#ffffff", "circle-stroke-color": "#3d5560", "circle-stroke-width": 2.5 } });
+        map.addLayer({ id: "me", type: "circle", source: "me", paint: { "circle-radius": 7, "circle-color": "#009996", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
         const b = new maplibregl.LngLatBounds(t.tower_a_lonlat, t.tower_a_lonlat);
         b.extend(t.tower_b_lonlat);
         map.fitBounds(b, { padding: 40, duration: 0, maxZoom: 16 });

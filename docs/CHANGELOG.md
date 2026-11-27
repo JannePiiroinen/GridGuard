@@ -171,6 +171,12 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The look follows Fingrid's public visual language (read from fingrid.fi's stylesheet): light, white
+  panels on `#F3F6F8`, slate text `#3D5560`, Fingrid red `#D4121E` for unexplained change, teal
+  `#009996` for explained, 10 px corners, Inter (served from the web image). GridGuard keeps its own
+  name and mark; no Fingrid logo or name is used. Checked over CDP: the operator view (131 spans,
+  fonts loaded), the reasoning view and the phone walk-through (online, offline reload, sync) all
+  render in the new look.
 - The field engineer's phone view (`field.html`, decision T36): today's tasks with only the place, the
   towers and what to check; a small map; the tower number as the primary location with the phone's
   GNSS accuracy beside it; three answers and a note. Each report gets a phone-made `client_id`, waits

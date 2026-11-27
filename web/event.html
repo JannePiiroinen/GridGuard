@@ -18,13 +18,13 @@
     .title-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .state { font-size: 12px; font-weight: 600; letter-spacing: 0.4px; padding: 3px 8px; border-radius: 4px; }
     .state.unexplained { background: var(--unexplained); color: var(--bg); }
-    .state.explained { background: var(--explained); color: var(--bg); }
+    .state.explained { background: var(--explained-text); color: #ffffff; }
     .state.unchecked { background: transparent; color: var(--unchecked); border: 1px dashed var(--unchecked); }
     h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.2px; }
 
     .row { display: flex; flex-wrap: wrap; gap: 20px; }
     .box { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 12px; background: var(--panel);
-      border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+      border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
     .box.wide { flex: 2 1 520px; }
     h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
 
@@ -37,7 +37,7 @@
     .fact { padding: 10px 12px; border-radius: 8px; background: var(--bg); }
     .fact .label { font-size: 12px; color: var(--muted); }
     .fact .value { font-family: var(--mono); font-weight: 500; font-size: 19px; }
-    .fact.hot { background: #2A1D16; border: 1px solid #6B4430; }
+    .fact.hot { background: #fdecee; border: 1px solid #f2b8bc; }
     .fact.hot .label, .fact.hot .value { color: var(--sim); }
     .note { margin: 0; font-size: 12px; color: var(--muted); }
 
@@ -49,7 +49,7 @@
     .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
     .option { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
       display: flex; flex-direction: column; gap: 4px; }
-    .option.recommended { border: 2px solid var(--unexplained); background: #2A1D16; }
+    .option.recommended { border: 2px solid var(--unexplained); background: #fdecee; }
     .option .price { font-family: var(--mono); font-weight: 500; font-size: 20px; }
     .option .sub { font-size: 12px; color: var(--muted); }
     .rec { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: var(--sim); text-transform: uppercase; }
@@ -63,7 +63,7 @@
       display: flex; flex-direction: column; gap: 4px; }
     .report .sub { font-size: 12px; color: var(--muted); }
     .result-confirmed { color: var(--unexplained); }
-    .result-rejected { color: var(--explained); }
+    .result-rejected { color: var(--explained-text); }
     .result-no_access { color: var(--muted); }
 
     .ledger { margin: 0; font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); word-break: break-all; }
@@ -73,7 +73,7 @@
 <body>
   <header>
     <div class="brand">
-      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2 L25 7 V14 C25 20 20 24.5 14 26 C8 24.5 3 20 3 14 V7 Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 17 L12 11 L16 15 L20 9" fill="none" stroke="#F08A4B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2 L25 7 V14 C25 20 20 24.5 14 26 C8 24.5 3 20 3 14 V7 Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 17 L12 11 L16 15 L20 9" fill="none" stroke="#d4121e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       GridGuard
     </div>
     <nav class="crumbs" aria-label="Breadcrumb">
@@ -96,11 +96,11 @@
         <h2>Where</h2>
         <div id="mini" role="img" aria-label="The span with its corridor, reference strip, the observed change and the explainers near it"></div>
         <div class="key">
-          <span><i class="sw" style="background:#E6ECEF"></i>Span</span>
-          <span><i class="sw" style="background:rgba(230,236,239,0.18);border:1px solid #E6ECEF"></i>Corridor</span>
-          <span><i class="sw" style="background:rgba(110,155,224,0.14);border:1px dashed #6E9BE0"></i>Reference strip</span>
-          <span><i class="sw" style="background:rgba(240,138,75,0.55);border:1px solid #F08A4B"></i>Observed change</span>
-          <span><i class="sw" style="border:2px dashed #5FC08A"></i>Explainer</span>
+          <span><i class="sw" style="background:#3d5560"></i>Span</span>
+          <span><i class="sw" style="background:rgba(61,85,96,0.10);border:1px solid #3d5560"></i>Corridor</span>
+          <span><i class="sw" style="background:rgba(93,113,123,0.12);border:1px dashed #5d717b"></i>Reference strip</span>
+          <span><i class="sw" style="background:rgba(212,18,30,0.40);border:1px solid #d4121e"></i>Observed change</span>
+          <span><i class="sw" style="border:2px dashed #007a78"></i>Explainer</span>
         </div>
       </section>
 
@@ -164,10 +164,10 @@
     }
 
     const ICON = {
-      bad: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#2A1D16" stroke="#F08A4B"/><path d="M6.5 6.5 L13.5 13.5 M13.5 6.5 L6.5 13.5" stroke="#F08A4B" stroke-width="1.8" stroke-linecap="round"/></svg>',
-      good: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#15291F" stroke="#5FC08A"/><path d="M6 10.5 L8.8 13 L14 7.5" fill="none" stroke="#5FC08A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      blind: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#221E33" stroke="#B39BE0" stroke-dasharray="3 2"/><path d="M6 10 H14" stroke="#B39BE0" stroke-width="1.8" stroke-linecap="round"/></svg>',
-      info: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#1B2731" stroke="#9AA8B3"/><path d="M10 9 V14 M10 6 V6.5" stroke="#9AA8B3" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      bad: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#fdecee" stroke="#d4121e"/><path d="M6.5 6.5 L13.5 13.5 M13.5 6.5 L6.5 13.5" stroke="#d4121e" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      good: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#e6f4ec" stroke="#1e8a4c"/><path d="M6 10.5 L8.8 13 L14 7.5" fill="none" stroke="#1e8a4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      blind: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#eaeef1" stroke="#5d717b" stroke-dasharray="3 2"/><path d="M6 10 H14" stroke="#5d717b" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      info: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#eaeef1" stroke="#5d717b"/><path d="M10 9 V14 M10 6 V6.5" stroke="#5d717b" stroke-width="1.8" stroke-linecap="round"/></svg>',
     };
     const REJECTION = {
       wider_than_declared: "The change reaches beyond the declared area",
@@ -290,9 +290,9 @@
     }
 
     // ---- The small map: span, corridor, reference strip, change, explainers ----
-    const BASEMAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+    const BASEMAP_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
     const OFFLINE_STYLE = { version: 8, sources: {},
-      layers: [{ id: "background", type: "background", paint: { "background-color": "#1A2622" } }] };
+      layers: [{ id: "background", type: "background", paint: { "background-color": "#eaeef1" } }] };
 
     async function chooseStyle() {
       try {
@@ -312,14 +312,14 @@
         map.addSource("explainers", { type: "geojson", data: fc(d.explainers.map((x) => x.geom)) });
         map.addSource("change", { type: "geojson", data: fc([d.observation && d.observation.geom]) });
         map.addSource("span", { type: "geojson", data: fc([d.span.geom]) });
-        map.addLayer({ id: "reference", type: "fill", source: "reference", paint: { "fill-color": "#6E9BE0", "fill-opacity": 0.14 } });
-        map.addLayer({ id: "reference-line", type: "line", source: "reference", paint: { "line-color": "#6E9BE0", "line-width": 1, "line-dasharray": [3, 2] } });
-        map.addLayer({ id: "corridor", type: "fill", source: "corridor", paint: { "fill-color": "#E6ECEF", "fill-opacity": 0.12 } });
-        map.addLayer({ id: "corridor-line", type: "line", source: "corridor", paint: { "line-color": "#E6ECEF", "line-width": 1 } });
-        map.addLayer({ id: "change", type: "fill", source: "change", paint: { "fill-color": "#F08A4B", "fill-opacity": 0.55 } });
-        map.addLayer({ id: "change-line", type: "line", source: "change", paint: { "line-color": "#F08A4B", "line-width": 2 } });
-        map.addLayer({ id: "explainers", type: "line", source: "explainers", paint: { "line-color": "#5FC08A", "line-width": 2, "line-dasharray": [2, 1.5] } });
-        map.addLayer({ id: "span", type: "line", source: "span", paint: { "line-color": "#E6ECEF", "line-width": 3 } });
+        map.addLayer({ id: "reference", type: "fill", source: "reference", paint: { "fill-color": "#5d717b", "fill-opacity": 0.10 } });
+        map.addLayer({ id: "reference-line", type: "line", source: "reference", paint: { "line-color": "#5d717b", "line-width": 1, "line-dasharray": [3, 2] } });
+        map.addLayer({ id: "corridor", type: "fill", source: "corridor", paint: { "fill-color": "#3d5560", "fill-opacity": 0.12 } });
+        map.addLayer({ id: "corridor-line", type: "line", source: "corridor", paint: { "line-color": "#3d5560", "line-width": 1 } });
+        map.addLayer({ id: "change", type: "fill", source: "change", paint: { "fill-color": "#d4121e", "fill-opacity": 0.55 } });
+        map.addLayer({ id: "change-line", type: "line", source: "change", paint: { "line-color": "#d4121e", "line-width": 2 } });
+        map.addLayer({ id: "explainers", type: "line", source: "explainers", paint: { "line-color": "#007a78", "line-width": 2.5, "line-dasharray": [2, 1.5] } });
+        map.addLayer({ id: "span", type: "line", source: "span", paint: { "line-color": "#3d5560", "line-width": 3 } });
         const b = new maplibregl.LngLatBounds();
         const walk = (c) => (typeof c[0] === "number" ? b.extend(c) : c.forEach(walk));
         for (const g of [d.span.corridor, d.span.geom, d.observation && d.observation.geom]) if (g) walk(g.coordinates);

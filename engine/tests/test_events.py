@@ -1,0 +1,184 @@
+"""Tests for the events (P-10): the probability, the threshold, the queues, the options and the writes."""
+
+import math
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from ggengine import events
+
+NOW = datetime(2026, 11, 27, 21, 0, tzinfo=timezone.utc)
+PASS = datetime(2026, 11, 30, 4, 45, tzinfo=timezone.utc)
+
+
+def params(capacity_hybrid: int = 2, image_eur: float = 900, visit_eur: float = 650) -> events.Params:
+    level = {"visit_dedicated_eur": visit_eur, "visit_piggyback_eur": 150, "image_eur": image_eur, "miss_eur": 10000,
+             "explainer_trust": 1.0, "capacity_maintenance": 10, "capacity_hybrid": capacity_hybrid}
+    return events.Params.from_json({
+        "levels": {"normal": level, "disturbance": {**level, "capacity_hybrid": capacity_hybrid * 3},
+                   "exceptional": {**level, "capacity_hybrid": capacity_hybrid * 6}},
+        "image_delay_h": 48, "visit_delay_h": 24, "free_data_delay_h": 24,
+        "image_settles_share": 0.7, "image_footprint_m": 5000,
+    })
+
+
+def span(i: int, changed_m2: float = 0.0, checked: bool = True, criticality: float = 1.0,
+         next_pass: datetime | None = PASS, visit: float | None = None, y: float | None = None) -> events.SpanInput:
+    return events.SpanInput(f"S-{i:03d}", 1000 + i, "terrain", checked, changed_m2, criticality, visit, next_pass,
+                            400000.0, 6870000.0 + (y if y is not None else i * 340.0))
+
+
+def line(n: int = 20) -> list[events.SpanInput]:
+    """A line of n checked spans: the first n // 2 have no change, the rest grow from 400 m2 upward."""
+    return [span(i, changed_m2=0.0 if i <= n // 2 else 400.0 * (i - n // 2)) for i in range(1, n + 1)]
+
+
+def by_span(evs: list[events.Event]) -> dict[str, events.Event]:
+    return {e.span_id: e for e in evs}
+
+
+def test_a_larger_change_gets_a_smaller_probability_and_the_largest_gets_one_in_n():
+    baseline = [0.0, 0.0, 400.0, 800.0, 1200.0]
+    assert events.tail_probability(1200.0, baseline) == pytest.approx(1 / 5)
+    assert events.tail_probability(400.0, baseline) == pytest.approx(3 / 5)
+    assert events.tail_probability(0.0, baseline) == 1.0
+    with pytest.raises(ValueError):
+        events.tail_probability(1.0, [])
+
+
+def test_the_false_alarm_tail_is_the_exact_gamma_tail():
+    assert events.false_alarm_tail(0.0, 1) == 1.0
+    assert events.false_alarm_tail(2.0, 1) == pytest.approx(math.exp(-2.0))
+    assert events.false_alarm_tail(2.0, 2) == pytest.approx(math.exp(-2.0) * 3.0)
+
+
+def test_the_threshold_lets_through_at_most_the_capacity_under_the_baseline():
+    assert events.threshold(130, 3) == pytest.approx(math.log(130 / 3), abs=1e-9)
+    assert 130 * events.false_alarm_tail(events.threshold(130, 3, layers=2), 2) <= 3 + 1e-9
+    assert events.threshold(130, 3, layers=2) > events.threshold(130, 3)
+    assert events.threshold(5, 8) == 0.0, "more capacity than spans: everything fits"
+    assert events.threshold(130, 0) == math.inf, "no capacity: nothing is an alarm"
+
+
+def test_a_checked_span_with_no_change_gets_no_event_and_a_change_is_unexplained():
+    evs = by_span(events.evaluate(line(), params(), "normal", NOW))
+    assert set(evs) == {f"S-{i:03d}" for i in range(11, 21)}
+    assert all(e.state == "unexplained" and e.layer == "terrain" for e in evs.values())
+    assert evs["S-020"].p == pytest.approx(1 / 20) and evs["S-020"].score == pytest.approx(math.log(20), abs=1e-4)
+    assert evs["S-011"].p == pytest.approx(10 / 20)
+
+
+def test_the_hybrid_queue_holds_the_capacity_and_the_rest_go_to_maintenance():
+    evs = by_span(events.evaluate(line(), params(capacity_hybrid=2), "normal", NOW))
+    hybrid = sorted(s for s, e in evs.items() if e.queue == "hybrid")
+    assert hybrid == ["S-019", "S-020"]
+    assert all(e.queue == "maintenance" for s, e in evs.items() if s not in hybrid)
+
+
+def test_spans_that_tie_at_the_threshold_all_pass():
+    spans = line()
+    spans[17] = span(18, changed_m2=spans[18].changed_m2)  # S-018 ties with S-019 for the second place
+    evs = by_span(events.evaluate(spans, params(capacity_hybrid=3), "normal", NOW))
+    assert evs["S-018"].p == evs["S-019"].p == pytest.approx(3 / 20)
+    assert sorted(s for s, e in evs.items() if e.queue == "hybrid") == ["S-018", "S-019", "S-020"]
+    one_less = by_span(events.evaluate(spans, params(capacity_hybrid=2), "normal", NOW))
+    assert sorted(s for s, e in one_less.items() if e.queue == "hybrid") == ["S-020"], "a tie never squeezes in"
+
+
+def test_a_higher_readiness_level_lowers_the_threshold():
+    normal = events.evaluate(line(), params(capacity_hybrid=2), "normal", NOW)
+    raised = events.evaluate(line(), params(capacity_hybrid=2), "disturbance", NOW)
+    assert sum(e.queue == "hybrid" for e in raised) == 6 > sum(e.queue == "hybrid" for e in normal)
+    assert all(e.level == "disturbance" for e in raised)
+
+
+def test_the_operators_weight_moves_a_span_over_the_threshold():
+    spans = line()
+    spans[16] = span(17, changed_m2=spans[16].changed_m2, criticality=6.0)
+    evs = by_span(events.evaluate(spans, params(capacity_hybrid=2), "normal", NOW))
+    assert evs["S-017"].queue == "hybrid", "a critical span is an alarm at a smaller change"
+    assert evs["S-017"].p == pytest.approx(4 / 20), "the weight never changes what was measured"
+
+
+def test_a_span_that_could_not_be_checked_is_unchecked_and_never_a_pass():
+    spans = line() + [span(21, checked=False)]
+    evs = by_span(events.evaluate(spans, params(), "normal", NOW))
+    e = evs["S-021"]
+    assert (e.state, e.queue, e.p, e.score) == ("unchecked", "none", None, None)
+    assert e.recommended_action == "wait_free", "the next free look is what checks it"
+    assert evs["S-020"].p == pytest.approx(1 / 20), "an unchecked span is not in the baseline"
+
+
+def test_waiting_for_the_free_look_costs_the_pass_and_the_data_delay():
+    evs = by_span(events.evaluate(line(), params(), "normal", NOW))
+    e = evs["S-012"]
+    assert e.queue == "maintenance" and e.recommended_action == "wait_free"
+    assert e.wait_free_until == PASS + timedelta(hours=24)
+    assert e.wait_delay_h == pytest.approx(55.75 + 24, abs=0.05)
+    assert e.action_costs["wait_free"] == {"eur": 0.0, "delay_h": e.wait_delay_h}
+    assert e.action_costs["image"] == {"eur": 900.0, "delay_h": 48.0}
+    assert e.action_costs["visit"] == {"eur": 650.0, "delay_h": 24.0}
+
+
+def test_without_a_known_pass_the_free_look_is_not_recommended():
+    spans = [span(s_i, changed_m2=s.changed_m2, next_pass=NOW - timedelta(hours=1))
+             for s_i, s in enumerate(line(), start=1)]
+    evs = by_span(events.evaluate(spans, params(), "normal", NOW))
+    e = evs["S-012"]
+    assert e.recommended_action == "visit" and e.wait_free_until is None and e.wait_delay_h is None
+    assert e.action_costs["wait_free"] == {"eur": 0.0, "delay_h": None}
+
+
+def test_the_span_s_own_visit_cost_replaces_the_level_s():
+    spans = line()
+    spans[11] = span(12, changed_m2=spans[11].changed_m2, visit=1240.0)
+    evs = by_span(events.evaluate(spans, params(), "normal", NOW))
+    assert evs["S-012"].action_costs["visit"]["eur"] == 1240.0
+    assert evs["S-013"].action_costs["visit"]["eur"] == 650.0
+
+
+def test_an_image_is_ordered_first_only_when_it_is_cheaper_per_residual_than_a_visit():
+    assert events.image_first(900, 1, 0.7, 650) is False
+    assert events.image_first(900, 2, 0.7, 650) is True
+    # Ten residuals within one 5 km image: the image settles them cheaper than ten visits.
+    near = by_span(events.evaluate(line(), params(capacity_hybrid=2), "normal", NOW))
+    assert near["S-020"].recommended_action == "image"
+    # The same alarm alone in its image: a visit.
+    far = [span(i, changed_m2=s.changed_m2, y=i * 6000.0) for i, s in enumerate(line(), start=1)]
+    alone = by_span(events.evaluate(far, params(capacity_hybrid=2), "normal", NOW))
+    assert alone["S-020"].recommended_action == "visit"
+
+
+def test_the_same_inputs_give_the_same_events():
+    assert events.evaluate(line(), params(), "normal", NOW) == events.evaluate(list(reversed(line())), params(), "normal", NOW)
+
+
+def existing_from(evs: list[events.Event], first_id: int = 100) -> dict[tuple[str, str], dict]:
+    return {(e.span_id, e.layer): {"event_id": first_id + i, "span_id": e.span_id, "layer": e.layer, **e.owned()}
+            for i, e in enumerate(evs)}
+
+
+def test_a_rerun_with_nothing_new_writes_nothing():
+    evs = events.evaluate(line(), params(), "normal", NOW)
+    plan = events.plan_writes(existing_from(evs), evs)
+    assert (plan.inserts, plan.updates, plan.unchanged) == ([], [], len(evs))
+
+
+def test_a_rerun_updates_in_place_and_never_deletes():
+    before = events.evaluate(line(), params(), "normal", NOW)
+    existing = existing_from(before)
+    spans = [s for s in line() if s.span_id != "S-015"]  # this run no longer sees S-015's change
+    spans[-1] = span(20, changed_m2=99999.0, next_pass=None)  # and S-020 lost its next pass
+    spans.append(span(21, changed_m2=123.0))  # a new change
+    plan = events.plan_writes(existing, events.evaluate(spans, params(), "normal", NOW))
+    assert [e.span_id for e in plan.inserts] == ["S-021"]
+    assert existing[("S-020", "terrain")]["event_id"] in [event_id for event_id, _ in plan.updates]
+    assert plan.not_observed == ["S-015"], "the old event stays; a person sees it in the run's summary"
+
+
+def test_an_event_an_explainer_settled_is_left_as_it_is():
+    evs = events.evaluate(line(), params(), "normal", NOW)
+    existing = existing_from(evs)
+    existing[("S-013", "terrain")]["state"] = "explained"
+    plan = events.plan_writes(existing, evs)
+    assert plan.kept_explained == ["S-013"] and plan.updates == [] and plan.inserts == []

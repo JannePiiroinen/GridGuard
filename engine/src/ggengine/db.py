@@ -1,10 +1,12 @@
-"""Writing the grid into the database of db/migrations (the contract of docs/architecture.md)."""
+"""Reading and writing the database of db/migrations (the contract of docs/architecture.md)."""
 
 from __future__ import annotations
 
 import psycopg
+from psycopg.types.json import Jsonb
 from shapely.geometry import LineString, MultiLineString
 
+from .events import Params, Plan, SpanInput
 from .grid import Span, Tower
 
 
@@ -125,7 +127,7 @@ def write_event_images(conn: psycopg.Connection, rows: list[dict]) -> None:
         )
 
 
-def replace_observations(
+def upsert_observations(
     conn: psycopg.Connection,
     source: str,
     layer: str,
@@ -133,17 +135,126 @@ def replace_observations(
     t_end: str,
     rows: list[tuple[str, float | None, float | None, str | None]],
 ) -> None:
-    """Replaces this source's observations for the window: (span_id, magnitude, area_m2, geom WKT or None)."""
-    with conn.transaction():
-        conn.execute(
-            "DELETE FROM observation WHERE source = %s AND t_start = %s AND t_end = %s",
-            (source, t_start, t_end),
-        )
-        with conn.cursor() as cur:
-            cur.executemany(
+    """Writes this source's observations for the window in place: (span_id, magnitude, area_m2, geom WKT or None).
+
+    A span's row keeps its obs_id over reruns, because events point at it (and an event is never deleted);
+    a span that is not in `rows` keeps its old row.
+    """
+    with conn.transaction(), conn.cursor() as cur:
+        for sid, mag, area, geom in rows:
+            cur.execute(
                 """
-                INSERT INTO observation (span_id, layer, source, t_start, t_end, magnitude, area_m2, geom)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, ST_GeomFromText(%s, 3067))
+                UPDATE observation
+                SET layer = %s, magnitude = %s, area_m2 = %s, geom = ST_GeomFromText(%s, 3067)
+                WHERE span_id = %s AND source = %s AND t_start = %s AND t_end = %s AND NOT simulated
                 """,
-                [(sid, layer, source, t_start, t_end, mag, area, geom) for sid, mag, area, geom in rows],
+                (layer, mag, area, geom, sid, source, t_start, t_end),
+            )
+            if cur.rowcount == 0:
+                cur.execute(
+                    """
+                    INSERT INTO observation (span_id, layer, source, t_start, t_end, magnitude, area_m2, geom)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, ST_GeomFromText(%s, 3067))
+                    """,
+                    (sid, layer, source, t_start, t_end, mag, area, geom),
+                )
+
+
+def upsert_cost_params(conn: psycopg.Connection, params: Params) -> float:
+    """Loads the parameters of every readiness level into cost_params; returns the line length in km."""
+    km = conn.execute("SELECT round((sum(ST_Length(geom)) / 1000)::numeric, 2) FROM line").fetchone()[0]
+    if km is None:
+        raise SystemExit("no line in the database; run gg-grid first")
+    with conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO cost_params (level, visit_dedicated_eur, visit_piggyback_eur, image_eur, miss_eur,
+                                     explainer_trust, capacity_maintenance, capacity_hybrid, km)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (level) DO UPDATE
+                SET visit_dedicated_eur = EXCLUDED.visit_dedicated_eur,
+                    visit_piggyback_eur = EXCLUDED.visit_piggyback_eur, image_eur = EXCLUDED.image_eur,
+                    miss_eur = EXCLUDED.miss_eur, explainer_trust = EXCLUDED.explainer_trust,
+                    capacity_maintenance = EXCLUDED.capacity_maintenance,
+                    capacity_hybrid = EXCLUDED.capacity_hybrid, km = EXCLUDED.km
+            """,
+            [(lv.level, lv.visit_dedicated_eur, lv.visit_piggyback_eur, lv.image_eur, lv.miss_eur,
+              lv.explainer_trust, lv.capacity_maintenance, lv.capacity_hybrid, km)
+             for lv in params.levels.values()],
+        )
+    return float(km)
+
+
+def read_level(conn: psycopg.Connection) -> str:
+    """The readiness level a person set last; `normal` when nobody has set one."""
+    row = conn.execute("SELECT level FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1").fetchone()
+    return row[0] if row else "normal"
+
+
+def read_event_inputs(conn: psycopg.Connection, source: str) -> list[SpanInput]:
+    """Each span's newest real observation from `source`, with what the decision needs from the span."""
+    rows = conn.execute(
+        """
+        SELECT DISTINCT ON (o.span_id)
+               o.span_id, o.obs_id, o.layer, o.magnitude IS NOT NULL, coalesce(o.area_m2, 0),
+               s.criticality, s.visit_cost_eur, s.next_free_pass_at,
+               ST_X(ST_LineInterpolatePoint(s.geom, 0.5)), ST_Y(ST_LineInterpolatePoint(s.geom, 0.5))
+        FROM observation o JOIN span s USING (span_id)
+        WHERE o.source = %s AND NOT o.simulated
+        ORDER BY o.span_id, o.t_end DESC, o.obs_id DESC
+        """,
+        (source,),
+    ).fetchall()
+    return [
+        SpanInput(sid, obs_id, layer, checked, float(area), float(crit),
+                  float(visit) if visit is not None else None, next_pass, float(x), float(y))
+        for sid, obs_id, layer, checked, area, crit, visit, next_pass, x, y in rows
+    ]
+
+
+def read_engine_events(conn: psycopg.Connection) -> dict[tuple[str, str], dict]:
+    """The engine's own events (never the simulated seed rows), keyed by (span_id, layer)."""
+    cur = conn.execute(
+        """
+        SELECT event_id, span_id, layer, obs_id, state, p, score, queue, level, recommended_action,
+               action_costs, wait_free_until, wait_delay_h
+        FROM event WHERE NOT simulated ORDER BY event_id
+        """
+    )
+    names = [d.name for d in cur.description]
+    out: dict[tuple[str, str], dict] = {}
+    for values in cur.fetchall():
+        row = dict(zip(names, values))
+        out.setdefault((row["span_id"], row["layer"]), row)
+    return out
+
+
+def write_events(conn: psycopg.Connection, plan: Plan) -> None:
+    """Inserts the new events and updates the changed ones in place, in one transaction.
+
+    Nothing is deleted: actions and field reports point at events, and every insert and update is
+    chained in the ledger by the database's own trigger.
+    """
+    with conn.transaction(), conn.cursor() as cur:
+        for e in plan.inserts:
+            cur.execute(
+                """
+                INSERT INTO event (span_id, obs_id, layer, state, p, score, queue, level, recommended_action,
+                                   action_costs, wait_free_until, wait_delay_h, simulated)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, false)
+                """,
+                (e.span_id, e.obs_id, e.layer, e.state, e.p, e.score, e.queue, e.level, e.recommended_action,
+                 Jsonb(e.action_costs) if e.action_costs is not None else None, e.wait_free_until, e.wait_delay_h),
+            )
+        for event_id, e in plan.updates:
+            cur.execute(
+                """
+                UPDATE event
+                SET obs_id = %s, state = %s, p = %s, score = %s, queue = %s, level = %s, recommended_action = %s,
+                    action_costs = %s, wait_free_until = %s, wait_delay_h = %s
+                WHERE event_id = %s AND NOT simulated
+                """,
+                (e.obs_id, e.state, e.p, e.score, e.queue, e.level, e.recommended_action,
+                 Jsonb(e.action_costs) if e.action_costs is not None else None, e.wait_free_until, e.wait_delay_h,
+                 event_id),
             )

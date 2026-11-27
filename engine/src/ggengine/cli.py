@@ -73,7 +73,7 @@ def layers_main() -> None:
     import rasterio
 
     from . import layers, sentinel
-    from .db import read_span_zones, replace_observations
+    from .db import read_span_zones, upsert_observations
 
     parser = argparse.ArgumentParser(prog="gg-layers")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -141,7 +141,7 @@ def layers_main() -> None:
     t_start, t_end = f"{args.before}-06-01", f"{args.after}-08-31"
     rows = [(r.span_id, r.residual, r.changed_m2, r.geom_3067.wkt if r.geom_3067 else None) for r in results]
     with psycopg.connect(url) as conn:
-        replace_observations(conn, layers.S2_SOURCE, "terrain", t_start, t_end, rows)
+        upsert_observations(conn, layers.S2_SOURCE, "terrain", t_start, t_end, rows)
     checked = [r for r in results if r.checked]
     print(json.dumps({
         "spans": len(results),
@@ -253,4 +253,72 @@ def images_main(url: str, client, before: int, after: int) -> None:
     with psycopg.connect(url) as conn:
         write_event_images(conn, rows)
     print(json.dumps({"unexplained_events": len(events), "images_written": len(rows),
-                      "summers": [before, after], "events": per_event}, indent=2))
+                      "summers": [before, after], "requests": client.requests,
+                      "processing_units_spent": round(client.pu_spent, 2), "events": per_event}, indent=2))
+
+
+def events_main() -> None:
+    """gg-events: events from the observations, written in place to DATABASE_URL (P-10)."""
+    import argparse
+    from datetime import datetime, timezone
+
+    import psycopg
+
+    from . import events, layers
+    from .db import read_engine_events, read_event_inputs, read_level, upsert_cost_params, write_events
+
+    parser = argparse.ArgumentParser(prog="gg-events")
+    parser.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
+    parser.add_argument("--dry-run", action="store_true", help="print what would be written and write nothing")
+    args = parser.parse_args()
+
+    url = sources.env("DATABASE_URL")
+    now = (datetime.fromisoformat(args.now).replace(tzinfo=timezone.utc) if args.now
+           else datetime.now(timezone.utc).replace(microsecond=0))
+    params = events.Params.from_json(json.loads((ROOT / "data" / "cost_params.json").read_text()))
+
+    with psycopg.connect(url) as conn:
+        level = read_level(conn)
+        spans = read_event_inputs(conn, layers.S2_SOURCE)
+        if not spans:
+            raise SystemExit("no observations in the database; run gg-layers s2 first")
+        desired = events.evaluate(spans, params, level, now)
+        plan = events.plan_writes(read_engine_events(conn), desired)
+        km = None
+        if not args.dry_run:
+            km = upsert_cost_params(conn, params)
+            write_events(conn, plan)
+
+    checked = sum(s.checked for s in spans)
+    tau = events.threshold(checked, params.levels[level].capacity_hybrid) if checked else float("inf")
+    unexplained = [e for e in desired if e.state == "unexplained"]
+    waits = sorted({e.action_costs["wait_free"]["delay_h"] for e in desired
+                    if e.action_costs["wait_free"]["delay_h"] is not None})
+    by_action: dict[str, int] = {}
+    for e in desired:
+        by_action[str(e.recommended_action)] = by_action.get(str(e.recommended_action), 0) + 1
+    print(json.dumps({
+        "now": now.isoformat(timespec="minutes"),
+        "level": level,
+        "source": layers.S2_SOURCE,
+        "spans_observed": len(spans),
+        "spans_checked": checked,
+        "hybrid_threshold_tau": round(tau, 3) if tau != float("inf") else None,
+        "events": {
+            "unexplained_hybrid": sum(e.queue == "hybrid" for e in unexplained),
+            "unexplained_maintenance": sum(e.queue == "maintenance" for e in unexplained),
+            "unchecked": sum(e.state == "unchecked" for e in desired),
+        },
+        "hybrid": [{"span_id": e.span_id, "p": e.p, "score": e.score, "recommended": e.recommended_action}
+                   for e in unexplained if e.queue == "hybrid"],
+        "recommended_actions": by_action,
+        "wait_free_delay_h": waits,
+        "line_km": km,
+        "written": None if args.dry_run else {
+            "inserted": len(plan.inserts), "updated": len(plan.updates), "unchanged": plan.unchanged,
+        },
+        "would_write": {"insert": len(plan.inserts), "update": len(plan.updates), "unchanged": plan.unchanged}
+        if args.dry_run else None,
+        "kept_explained": plan.kept_explained,
+        "not_observed_anymore": plan.not_observed,
+    }, indent=2))

@@ -121,6 +121,8 @@ class Cdse:
     def __init__(self) -> None:
         self._token: str | None = None
         self._expires = 0.0
+        self.requests = 0
+        self.pu_spent = 0.0  # processing units billed, from each response's header
 
     def _bearer(self) -> str:
         if self._token is None or time.time() > self._expires - 60:
@@ -152,6 +154,11 @@ class Cdse:
             )
             try:
                 with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+                    self.requests += 1
+                    try:
+                        self.pu_spent += float(resp.headers.get("x-processingunits-spent") or 0)
+                    except ValueError:
+                        pass
                     return resp.read()
             except urllib.error.HTTPError as err:
                 if err.code in (429, 500, 502, 503, 504) and attempt < 4:

@@ -77,14 +77,24 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1-plans)
    ```
 
-3. Add the simulated events for the UI, each marked as simulated, on top of the loaded line. The seeds
+3. Turn the observations of step 2 into events: each span with a change becomes an `unexplained` event
+   with its probability, score, queue and the options a person chooses from, and a span that could not
+   be checked becomes `unchecked`. The prices and capacities come from `data/cost_params.json` (estimates
+   until the operator gives its own). No account is needed; a rerun updates the events in place and
+   deletes nothing.
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-events)
+   ```
+
+4. Add the simulated events for the UI, each marked as simulated, on top of the loaded line. The seeds
    need the spans and say so if they are missing.
 
    ```bash
    db/seed.sh
    ```
 
-4. Optionally, the before and after images of every unexplained event for the control room's
+5. Optionally, the before and after images of every unexplained event for the control room's
    comparison: Sentinel-2 true-colour summer medians (the same Copernicus account as step 2). Run it
    after the events exist.
 
@@ -117,9 +127,10 @@ layers.
 
 ## AI tools used
 
-- Claude Code (Anthropic, Claude Opus 5.5) writes code and documents with both coders (Petri's side
-  from commit 1, Janne's from the Docker Compose skeleton on); every commit made with it carries a
-  `Co-Authored-By` line. No language model is in GridGuard's decision path.
+- Claude Code (Anthropic; Claude Opus 5.5, and Claude Fable 5.2 on Petri's side from late Friday
+  evening 27.11.) writes code and documents with both coders (Petri's side from commit 1, Janne's from
+  the Docker Compose skeleton on); every commit made with it carries a `Co-Authored-By` line. No
+  language model is in GridGuard's decision path.
 
 ## Team
 

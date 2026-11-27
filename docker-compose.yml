@@ -17,10 +17,14 @@ services:
       -c max_connections=30
     volumes:
       - db-data:/var/lib/postgresql/data
+      # Run once, in file-name order, on an empty volume (db/README.md).
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:${DB_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      # Over TCP: during the first start the image runs a socket-only server for the
+      # migrations, so only the real server answers here.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 3s
       retries: 10

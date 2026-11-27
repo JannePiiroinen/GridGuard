@@ -8,5 +8,5 @@ RUN apt-get update \
         postgresql-16-postgis-3-scripts \
     && rm -rf /var/lib/apt/lists/*
 
-# Run once, when the data volume is empty.
-COPY init/ /docker-entrypoint-initdb.d/
+# The migrations in db/migrations are mounted as /docker-entrypoint-initdb.d by
+# docker-compose.yml and run once, in file-name order, on an empty data volume.

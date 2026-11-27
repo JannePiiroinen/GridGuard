@@ -52,7 +52,8 @@ docker compose up --build
 | `db` | `localhost:5432` | PostgreSQL 16 with PostGIS 3 |
 
 The ports listen on `127.0.0.1` only and can be changed in `.env`. The database keeps its data in
-the Docker volume `gridguard_db-data`; `docker compose down -v` deletes it. The base map is CARTO's
+the Docker volume `gridguard_db-data`. The schema in `db/migrations` is applied on the first start
+with an empty volume; after a schema change, `docker compose down -v` deletes the volume to start over. The base map is CARTO's
 Dark Matter style and needs a network; in isolated operation the map shows only GridGuard's own
 layers.
 

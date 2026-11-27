@@ -28,6 +28,15 @@ and each session writes only under its own.
   at most 0.2 m2. Floating-point overlay in GEOS returned the whole corridor as its intersection with the
   reference strip on three spans; overlay on a 1 cm grid fixed it, and the engine now refuses an overlap over
   1 m2. 9 unit tests. Downloads: nine MTK 2025 sheet halves (47 MB) and one Overpass query, under `data/raw/`.
+- P-2, first part: `gg-layers s2` and `gg-layers s1-fetch` (Copernicus Data Space, Process API, EPSG:32635 on a
+  20 m grid, cached under `data/raw/`). Sentinel-2 summer medians 2025 and 2026 in 22 tiles of six spans, and the
+  night's rule per pixel (NDMI drop at least 0.12 to at most 0.35, NDVI before at least 0.3, at least 3 clear
+  observations, patches of at least 3 pixels); per span the changed area in the corridor and the residual (corridor
+  minus reference strip median NDMI change), written as observations. Measured on the demo line: 130 of 131 spans
+  checked (one has under half of its corridor valid), 73 with change, 24.3 ha changed in the corridor against the
+  night's 25.0 ha with its own corridor definition; about 4 minutes. Sentinel-1 IW monthly mosaics, VV and VH in
+  dB, for the whole line (186 x 2171 pixels): 47 months 11/2022-9/2026 complete, 10/2026 not yet published;
+  126 MB, about 1.5 minutes. 17 unit tests.
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.

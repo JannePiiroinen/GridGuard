@@ -44,6 +44,10 @@ and each session writes only under its own.
   engineer's phone view. Written into `product.md`, the Saturday 20:00 gate and P-9; recorded in Atlas as
   the team's decision. Corner reflectors on critical towers to the roadmap (Fingrid: installable, a one-time
   cost).
+- Contract change for T36: the table `event_image` (migration 003) for an event's before and after images:
+  kind (`true_colour`, `radar_vh`), role (`before`, `after`), the period, the footprint, the PNG (signature
+  checked, at most 2 MB) and its SHA-256 computed by the database; deleted with the event, not in the ledger.
+  6 new database tests, 36 in all, pass on `imresamu/postgis:17-3.6`.
 
 - Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
   in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.

@@ -7,6 +7,7 @@ The schema of `docs/architecture.md` (decision T35) as plain SQL migrations, app
 | `migrations/001_schema.sql` | Tables, checks and indexes | Petri |
 | `migrations/002_ledger.sql` | The tamper-evident chain: `ledger_append`, `ledger_verify`, the triggers | Petri |
 | `migrations/003_event_image.sql` | An event's before and after images for the control room (T36) | Petri |
+| `migrations/004_action.sql` | The control room's actions, append-only and chained (T36) | Janne |
 | `seed/` | Seed rows for the UI before the engine has run | Janne |
 | `tests/` | Database tests | both |
 | `test.sh` | Applies the migrations to a throwaway container and runs the tests | both |

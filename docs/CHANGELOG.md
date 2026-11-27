@@ -1,0 +1,197 @@
+# GridGuard CHANGELOG
+
+What was done and what was measured. Newest day first; under each day `### Petri` and `### Janne`,
+and each session writes only under its own.
+
+## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; no code)
+
+### Petri
+
+- Seven explorations ran overnight outside the repository (decision T21); nothing from them is copied
+  in. Sentinel Hub about 1,370 PU and openEO about 105 credits in total, within the free month.
+- Sentinel-1 per pixel at 10 m (T18): with two orbits kept apart (ascending 160, descending 51) and a
+  season-signed score, 81% of 27 Sentinel-2-confirmed harvests at 10% false alarms per forest
+  stand-year (leave-one-out interval 63-96%), against 63% for the 20 m monthly-mosaic stand median.
+  Not statistically certain (about 8% chance of no gain). The gain is in stands under 3 ha (85% against
+  60%). RADD's plain rule finds 22% here because a clear-cut is darker than forest in spring and
+  brighter in autumn. Alerts come mostly in March to June: median 262 days from the start of the
+  harvest window, so the radar is not a fast alarm. Whole line, two orbits: about 106 PU a year plus
+  about 320 PU once for the three-year normal.
+- Explanation rate (T20) on the demo line, Sentinel-2 summer 2025 against summer 2026, 884 cells of
+  100 m by 100 m: 140 changed cells (48.2 ha). Open data explains 44% of the cells and 58% of the area;
+  beside the corridor 92% of the area, inside the right-of-way 27%. The unexplained 18.2 ha lies on
+  the parallel 110 kV line (km 12.6-44), probably the grid company's own work; with the operator's own
+  work list (simulated) 96%. Of 182 declarations valid in the period, 37 (20%) showed change. The
+  number depends on the positional tolerance (0 m: 26% of cells, 10 m: 44%, 20 m: 48%). Sentinel-1
+  monthly mosaics with a per-pixel baseline find 64-78% of the changed cells beside the corridor at
+  5-20% false alarms, but not the right-of-way clearing (2 of 82).
+- Coherence: 6-day pairs (Sentinel-1C/1D) in a wet November on the demo line separate nothing (AUC
+  0.51-0.63). In Lapland, frozen pairs without fresh snow separate open clear-cuts (AUC 0.83-0.95, 7
+  clear-cuts); snowfall, thaw and rain take every surface to noise. A roadmap item, not Friday's engine.
+- ESA's open super-resolution (OpenSR: SEN2SR, LDSR-S2) against MML's 0.5 m orthophoto 2024: no
+  closer to the ground than bicubic interpolation; every label change the orthophoto could check was
+  wrong (three "harvests" are standing forest in 2024); it draws false rims on lake shores. Not used.
+  Side finding: the orthophoto shows the confirmed demo stand 23922075 was only partly felled (two
+  openings and thinning). The MML orthophotos 2008-2026 are readable without a key from CSC's FUNET
+  mirror.
+- Open laser scanning and elevation (MML, SYKE, Metsäkeskus, Luke): the new 5 points/m2 point cloud
+  is not open; a 2 m canopy height model from it is (scanned June 2021 on km 13.5-44, June 2024 on
+  km 0-13), and the 2013 scan is. No radar shadow or layover anywhere on the line; terrain explains
+  under 1% of radar noise; only water is noisier. 96% of towers are within 500 m of a car road. The
+  2013 to 2021/2024 canopy difference confirms bracketed harvests (17 of 20 at 10% false hits, AUC
+  0.96), but cannot confirm anything after the scan, including the demo stand. The right-of-way at
+  km 17-27 widened by about 10 m on each side between 2013 and 2021.
+- Grid-side signals: open data has no fault records for this line; Fingrid already locates faults to
+  a few hundred metres with travelling-wave locators where installed, while impedance alone leaves
+  kilometres. A simulated relay trip on the real first-snow night 23.11.2026 (21.0 km plus or minus
+  2.0 km from Petäjävesi) gives a 12-span window; ranking by weather, tree height, change and access
+  puts span 72 first and the top three hold 51% (41% by distance alone). Proposal only.
+- Drones and public reports: a drone needs Traficom's operational authorisation (about 12 months),
+  there is no U-space in Finland, and winter and GNSS interference limit it: a roadmap rung only. A
+  public report needs no app: a QR code on the tower plate opens a form with the tower filled in
+  (in use in Austria and Switzerland). Four concept images for the pitch, marked "Konsepti".
+- Decisions answered on 27.11. from these results (`DECISIONS.md`): T16 and T17 decided, T22 to T29,
+  P1 and P2 added. Petri chose the 10 m two-orbit radar layer from the start (P1, against the
+  recommendation of monthly mosaics first); Timo decides on mentioning Fingrid's own satellite pilot
+  after the interview with Fingrid's mentors (T29). `product.md`, `architecture.md`, `roadmap.md` and
+  `BACKLOG.md` (P-2 to P-6) follow the decisions.
+- Atlas (27.11.): the night's results, the decisions and the questions for Fingrid's mentors as a
+  document for the team; a "Muutos sopimukseen" line to Janne asking his OK; Timo asked to decide on
+  mentioning Fingrid's own satellite pilot; four concept images for the pitch shared, marked
+  "Konsepti". Nothing committed or pushed.
+- Morning check (09:35): the repository `JannePiiroinen/GridGuard` is still public, empty and has no
+  default branch; no open pull requests; the local commit guard refuses commits until 17:00. No
+  answer from Janne in the Atlas thread since 25.11. evening.
+- The database image: the official `postgis/postgis` is still amd64 only (tags 17-3.5, 17-3.6 and
+  18-3.6 checked); `imresamu/postgis:17-3.6`, the multi-arch build by the docker-postgis maintainer,
+  has linux/arm64. Pulled on Petri's MacBook Air (digest `sha256:ad502214bf88...`, 232 MB compressed,
+  960 MB on disk) and smoke-tested in a throwaway container: PostgreSQL 17.7 on aarch64, PostGIS
+  3.6.1, an EPSG:4326 to EPSG:3067 transform works, about 27 MB of memory idle; the container was
+  removed. The choice of image for `docker-compose.yml` is open for the first hour (shared file).
+- Atlas: the questions for the SAR mentor rewritten after the night's measurements (seven open
+  questions: whether the season-signed sign flip is physical, how to combine orbits after the third
+  orbit lowered the honest result to 52%, whether the right-of-way clearing is visible in C-band at
+  all, the weather-state labelling, speckle filtering, the winter alert delay, and the ICEYE mode for
+  the residual). The Atlas timeline rewritten from its 25.11. state (version 3): the preparation items
+  done, the passed Checkpoint 1 milestone out, the night's decisions as items on Friday to Sunday,
+  three waits on Janne (the repository private, his machine and dry run, his own CDSE and MML
+  credentials) and two decision requests (Janne's OK to the contract change, Timo's call on Fingrid's
+  satellite pilot). Atlas refuses a partner's name in the third person in the timeline, so the items
+  name the area ("Palvelu ja käyttöliittymä", "Pitch-puoli") and the person shows on the waits and
+  requests.
+- Two independent reviews outside this session's context (reports kept outside the repository): a
+  CASSINI judge's review of the plan (9 of 15: relevance 3, innovation and value 3, team 3) and a rival
+  team's entry designed from scratch (a GNSS integrity "lie detector" from open train, ship and
+  aircraft data with Sentinel-1 as the referee). Checked against the sources: the simulated own work
+  list explains any loss inside the corridor by definition, so its 96% is not a measured result; 18.1
+  of the 28.0 explained hectares are purpose-code-5 declarations that read as land use for the planned
+  new line; the organiser's Finland page lists the local challenge "Resilient Finland - Space-enabled
+  Critical Infrastructure and Command in a Hybrid Crisis" under main challenge 1 (so the Taikai
+  category is right) and Sunday "13:00 CEST Local deadline", "13:45 CEST Local Pitches".
+- Decisions answered from the reviews (`DECISIONS.md`): T30 (Sunday planned for the 13:00 Helsinki
+  reading until the organiser confirms: numbers 09:00, freeze 11:00), T31 (after Saturday's gate the
+  crisis moment and a real Galileo OSNMA check on a recording instead of the fault window and the
+  public reports, which become roadmap items), T32 (the pitch's numbers in their honest forms), P3
+  (monthly mosaics first, the 10 m two-orbit layer after the gate; reverses P1). `roadmap.md`,
+  `BACKLOG.md` (P-2, P-4 to P-6), `product.md` and `BUILD_INFO.json` follow. The shared files
+  (`architecture.md`, `CLAUDE.md`'s freeze and submission times) wait for Janne's OK.
+- From the rival entry (decisions T33, T34, P4, P5): the pitch's spine is "nothing is believed from a single source";
+  two engine items for Saturday, the explainer consistency check (P-7) and the next free look from ESA's Sentinel-1
+  acquisition plans (P-8); the grid as its own clock is a roadmap rung and a question for Fingrid's mentors, because
+  Fingrid's 10 Hz frequency archives end at 2026-09 and no independent station measurement exists this weekend.
+  Checked: the acquisition plans include Sentinel-1D for 17.11.-7.12.2026; OSNMAlib and FGI-OSNMA are validated
+  against the official OSNMA test vectors (the public key changed to ID 2 on 10.12.2025). Proposed to Janne in
+  Atlas: the "line weather" symbol row in the morning list and a sharing dial beside the readiness level.
+- T30 reversed by Petri the same day: the deadline is Sun 14:00 Helsinki as the organiser's page states (Central
+  European times); numbers 10:00, freeze 12:00, pitches 14:45. Taikai's team members checked by Petri.
+- Janne approved the contract change in Atlas Connect at 09:56 (all five points) and made the repository
+  private (checked 10:57). The reduced four-point version after T31 is a subset of what he approved; the
+  crisis moment view replaces the fault bar in his part after Saturday's gate. Atlas timeline version 5:
+  the repository wait closed, the approved request text kept as he decided it.
+
+## 26.11.2026 (before the event, documentation only)
+
+### Petri
+
+- The documentation frame prepared, in the model of the earlier entries: `CLAUDE.md` with the
+  practice for two coders in one repository, the README's frame, and `docs/` (product, architecture
+  with the contract from the Atlas plan, decisions, state, backlog, roadmap, this changelog, lessons).
+  No code.
+- Measured: the repository `JannePiiroinen/GridGuard` is empty and public; Petri's account has write
+  rights; a push would go through (`git push --dry-run` from a throwaway clone, nothing sent).
+- Decisions T1 to T14 answered (`DECISIONS.md`). T8 was changed: a way to stay in sync, which became
+  T10 (each person's own status document in Atlas, rules in `CLAUDE.md`).
+- After a review against the theme and the Rules of Contest, the line was widened to dual use (T11 to
+  T14): three readiness levels in the engine and the demo, Kinéis and Galileo shown, and the boundary
+  against "too security-sensitive" written into `product.md`. `architecture.md` carries the proposed
+  fields and routes for the first hour.
+- Timo's question on critical nodes and cascading faults answered (T15): the operator's own
+  criticality weight is an input, never computed by GridGuard and never leaving the isolated box.
+  `product.md` and `architecture.md` updated; the plan PDF in Atlas is version 2.
+- Demo data checked from the browser and open interfaces, no code: a candidate section (Fingrid's
+  400 kV line south from Petäjävesi, about 44 km) and a cluster of declared clear-cuts next to it
+  (`BACKLOG.md` P-1). Measured: 1921 forest-use declarations since 03/2025 in the line's box, 65
+  within 80 m of the line. Not yet checked: whether the clear-cuts were harvested and show in
+  Sentinel-1 (PRE-6).
+- Satellite check of the candidate (PRE-6), by hand in the Copernicus Browser: three declared
+  clear-cuts next to the line still look like forest in Sentinel-2 up to 30.9.2026. A declaration is
+  not a harvest; the measure against declarations is questioned (T16, draft). Sentinel-1 not yet
+  checked, because no harvested clear-cut next to the line has been confirmed yet.
+- Measured by hand (Copernicus Browser statistics, one polygon): a stand declared on 25.11.2024 next
+  to the line shows a Sentinel-2 moisture-index drop from about 0.45 to about 0.28 between summers
+  2024 and 2025, but its Sentinel-1 VV and VH means show no visible persistent step (VH about
+  -14 dB in both summers). The single-pair radar layer is the plan's main technical risk; it is
+  tested on Friday with multi-date means against Sentinel-2-confirmed harvests (`BACKLOG.md` PRE-6).
+- Disk freed from 13 GB to 36 GB (caches, an unused Docker volume of another project, the iOS
+  simulator runtime, Chrome's on-device model), with Petri's permission for each. Found: the Mac
+  has 8 GB of memory, so Docker stays at about 4 GB and heavy radar processing stays on the
+  Copernicus side. Times confirmed: start Fri 17:00, submission Sun 14:00.
+- A confirmed harvest next to the line found for the demo (2.9 ha, declared 3/2022, harvested in
+  winter 2022-23 by the Sentinel-2 moisture index, also visible in Google Maps). Its Sentinel-1 VH
+  mean shows no summer step either; the screen satellite is put to a decision (T17, draft). Terms
+  fixed in `CLAUDE.md`: pitch, stage demo and hands-on demo.
+- The confirmed stand checked against Global Forest Watch (tree cover loss 2022-2024 at the same
+  place). Sentinel-1 monthly mosaics differenced by hand: some excess change at the confirmed stand
+  (more in winter than in summer), none at the second stand; whole-frame winter shifts show why the
+  reference strip is needed. T16 now names Global Forest Watch as a second independent reference.
+- RADD Europe (Sentinel-1 forest disturbance alerts, Wageningen and GFZ, CC BY 4.0) checked in its
+  viewer: it covers Finland and has a high-confidence alert dated 21.11.2022 at the confirmed stand.
+  So Sentinel-1 sees the harvest per pixel; the earlier polygon means diluted it. Decisions T18 to
+  T21 recorded (per-pixel baseline, open explainers first, explanation rate as the headline,
+  exploration before the event allowed outside the repository).
+- Open explainers inventoried (T19): 21 sources checked, 15 live endpoints, listed with access and
+  dates in `architecture.md`; the explainer kinds of the contract are widened as a proposal for
+  the first hour.
+- Compute route and weather for the per-pixel baseline checked (T18): history from the Sentinel-1 IW
+  Monthly Mosaics through the Sentinel Hub Statistical API, raw 10 m only for recent months; weather
+  from FMI's 1 km daily grid and WFS gusts, with the flag rules written into `architecture.md`.
+- First test of the own-baseline idea (T18), exploration outside the repository: Sentinel-1 IW
+  monthly mosaics through the Statistical API for 5 stands, 2017-2026, against the mean of three
+  forest controls, with a per-calendar-month baseline from the years before the harvest. Harvest A
+  (RADD alert 21.11.2022): before the harvest the stand's VV was 0.3-0.5 dB above the controls each
+  summer, after it the offset vanished; VV z at or below -2 in 75% of summer and 80% of frozen
+  months after the harvest (VH 44% and 60%). Harvest B (only a Sentinel-2 drop): no signal, its
+  harvest is not confirmed. One control drifted down after 2022 (VH z at or below -2 in half its
+  months), so the false alarm rate needs a larger sample. Units checked: the mosaics hold linear
+  gamma0 (forest VV about -8 dB, VH about -13 dB).
+- Sentinel-1 coherence checked (exploration): CDSE's openEO offers a server-side process
+  `sentinel1_sar_coherence` (SNAP, 20 m GeoTIFF, one burst a run, VV or VH, baseline in 6-day steps)
+  on the same CDSE account; ASF HyP3 multi-burst InSAR is the alternative but needs an Earthdata
+  account, an approval of up to two business days, and its jobs are publicly visible. Over the line,
+  winter 2025-26 has only 12-day Sentinel-1A pairs; 6-day 1C/1D pairs start in October 2026.
+  Published evidence: clear-cuts separate well in some conditions, but a 12-day Sentinel-1 study in
+  Estonia found only about 41% of true loss per pixel, and rain or wet snow mimics change.
+- Coherence measured (exploration): openEO `sentinel1_sar_coherence` on CDSE, burst 327189 IW2
+  (descending 153), VV, 12-day pairs, 10 m output, about 14 minutes a job. January 2022 (two pairs)
+  and January 2024 (one pair): the median coherence inside every stand was 0.25-0.32, forest 0.28-0.31
+  and stands harvested before the image 0.29-0.31, the confirmed harvest 0.25-0.29 before and 0.32
+  after. No separation at 12 days in January; the values sit near the estimator's floor for a
+  10 x 2 window. Six-day pairs (Sentinel-1C and 1D, from October 2026) are untested.
+- Measured on the demo line (exploration, T18): 109 unique regeneration-felling stands within 100 m
+  of the line. Sentinel-2 summer moisture index labels 34 as harvested (27 in 2020-2025), 63 as
+  ambiguous and 27 as stable forest (162 stand-years). Sentinel-1 monthly mosaics, polygon median,
+  own per-calendar-month baseline against the forest median, season-signed score with leave-one-out
+  weights: VH detects 44% of the harvests at 5% false alarms per forest stand-year, 63% at 10% and
+  67% at 20% (VV+VH 44%, 59%, 70%). VH separates best in February, June, April-May, December and
+  March; January and August-October are weak. Only about a third of the declared stands show a
+  clear harvest, which supports T16.

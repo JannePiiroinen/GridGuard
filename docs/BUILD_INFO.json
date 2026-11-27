@@ -1,0 +1,65 @@
+{
+  "name": "gridguard",
+  "event": "12th CASSINI Hackathon, Challenge 4: Resilient Finland, Espoo, 27.-29.11.2026, Team 18",
+  "version": "0.0.0",
+  "phase": "prep",
+  "phaseName": "Preparation without code, until Fri 27.11.2026 17:00",
+  "updated": "2026-11-27",
+  "state": {
+    "team": "Checkpoint 1 was sent on 26.11.2026 10:04. The repository JannePiiroinen/GridGuard is empty and private (made private by Janne, checked 27.11. 10:57). Petri's checkout is in place and his push rights were checked with a dry run on 26.11.2026; this documentation waits uncommitted (decision T2). No code exists. Decisions T1 to T34 and P1 to P5 are recorded. Janne approved the contract change of 27.11. in Atlas Connect at 09:56 (five points); after the judge review it was reduced to four (the fault records and public reports moved to the roadmap, T31), a subset of what he approved. The Atlas timeline is at version 5. Waiting for Janne: his machine and dry run, his CDSE account and MML key. The team's members on Taikai were checked by Petri on 27.11.",
+    "petri": "MacBook Air (Apple Silicon, 8 GB of memory, zsh): git 2.54, gh 2.93 signed in, uv 0.13.7, Docker Desktop 29.5.3 (about 4 GB of memory given to it, which is the most this machine can spare), gitleaks 8.30.1, node 26. About 26 GB of disk free on 27.11.2026 (the explorations use about 6 GB in `~/gridguard-explore/`). Copernicus Data Space: account (26.11.), a Sentinel Hub OAuth client in `.env` (`CDSE_CLIENT_ID`, `CDSE_CLIENT_SECRET`), and an openEO login whose refresh token the openEO client stores. Used this month by 27.11. morning: about 1,400 Sentinel Hub PU by the night's explorations plus the evening's own measurements (free tier 10,000 a month) and about 130 openEO credits. No MML key yet. Database image `imresamu/postgis:17-3.6` (linux/arm64, PostgreSQL 17.7, PostGIS 3.6.1) pulled and smoke-tested on 27.11.2026. The exploration workspace `~/gridguard-explore/` (outside the repository, decision T21) holds seven reports A to G; nothing from it is copied into the repository.",
+    "janne": "Not recorded yet: his machine, his checkout and his push rights."
+  },
+  "next_session": {
+    "petri": {
+      "id": "fri-first-hour",
+      "name": "Friday: Janne's answers before 17:00, then commit 1 and the data model with Janne",
+      "read_first": [
+        "CLAUDE.md",
+        "docs/DECISIONS.md (T16 to T34, P1 to P5)",
+        "docs/architecture.md",
+        "docs/BACKLOG.md",
+        "docs/CHANGELOG.md (27.11.2026)",
+        "Atlas: the thread since 27.11. 07:55 UTC, the timeline (version 3) and the documents CASSINI-2026-MSG-YOSELVITYKSET and CASSINI-2026-MSG-SAR-MENTORI"
+      ],
+      "scope": "Before 17:00, no code: read Janne's answers (his machine and dry run, his credentials) and close the timeline's waits that he acknowledges; the contract change is approved and the repository is private. Done on 27.11. morning: the Atlas timeline (version 3), the SAR mentor questions, the database image on Petri's machine. At 17:00: commit 1 (this documentation, labelled) and push once the repository is private. The first hour with Janne: the data model with the proposals of 27.11. in architecture.md and its open questions, the database image for Compose among them (`imresamu/postgis:17-3.6` proposed). Then P-1 (lines and towers: the MML topographic database is open without a key through CSC Paituli; OSM way 33691045 as the fallback), P-2 (Sentinel-2 summer change and the Sentinel-1 monthly mosaics first, the 10 m two-orbit layer after Saturday's gate, P3), P-3 and P-4. The product's code is written from scratch on the knowledge in architecture.md.",
+      "gate": "No commit before Fri 27.11.2026 17:00; the repository is private since 27.11. (T1), check it again before the first push. Roadmap gate Fri 22:00: lines and spans on the map, the Sentinel-2 summer change and the Sentinel-1 monthly mosaics fetched (P3)."
+    },
+    "janne": {
+      "id": "fri-first-hour",
+      "name": "Friday 17:00: clone, the data model with Petri, then Compose and the map",
+      "read_first": [
+        "CLAUDE.md",
+        "docs/architecture.md",
+        "docs/BACKLOG.md"
+      ],
+      "scope": "Clone after commit 1, record the machine in state.janne. The data model with Petri, then Docker Compose (database, API, web), the seed rows and the map with lines and spans.",
+      "gate": "Commit 1 on main."
+    }
+  },
+  "github": {
+    "repo": "JannePiiroinen/GridGuard",
+    "admin": "JannePiiroinen",
+    "writers": [
+      "pkorrrhonen-cmd"
+    ],
+    "visibility": "private since 27.11.2026 (decision T1; made private by Janne before the first push)",
+    "default_branch": "main, created by commit 1"
+  },
+  "atlas": {
+    "system": "cassini-2026",
+    "plan": "CASSINI-2026-TOTEUTUSSUUNNITELMA",
+    "guide": "cassini-2026.GUIDE",
+    "rules": "CASSINI-2026-TIEDOT"
+  },
+  "deadlines": {
+    "code_starts": "Fri 27.11.2026 17:00",
+    "first_full_chain": "Sat 28.11.2026 13:00",
+    "demo_path": "Sat 28.11.2026 20:00",
+    "numbers_to_pitch": "Sun 29.11.2026 10:00",
+    "code_freeze": "Sun 29.11.2026 12:00",
+    "submission": "Sun 29.11.2026 14:00",
+    "pitches": "Sun 29.11.2026 14:45",
+    "note": "Helsinki time. Confirmed by Petri on 26.11. and again on 27.11.2026 (decision T30): code starts Fri 17:00 and the submission deadline is Sun 14:00; the organiser's page gives its times in Central European time."
+  }
+}

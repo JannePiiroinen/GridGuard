@@ -1,0 +1,28 @@
+# Secrets never enter git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Downloads and derived data: rebuilt, never committed
+data/raw/
+*.SAFE/
+*.tif
+*.tiff
+*.zip
+
+# Dependencies and builds
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+
+# Tools and the machine
+.claude/worktrees/
+.claude/settings.local.json
+.claude/launch.json
+.DS_Store
+Thumbs.db

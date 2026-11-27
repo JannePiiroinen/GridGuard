@@ -61,7 +61,15 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-grid)
    ```
 
-2. Add the simulated events for the UI, each marked as simulated, on top of the loaded line. The seeds
+2. Optionally, measure the Sentinel-2 summer change per span (2025 against 2026), written as
+   observations. It needs a Copernicus Data Space account: `CDSE_CLIENT_ID`, `CDSE_CLIENT_SECRET`,
+   `GG_CDSE_TOKEN_URL` and `GG_SH_PROCESS_URL` in `.env`; the rasters are cached under `data/raw/`.
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers s2)
+   ```
+
+3. Add the simulated events for the UI, each marked as simulated, on top of the loaded line. The seeds
    need the spans and say so if they are missing.
 
    ```bash

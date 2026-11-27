@@ -43,7 +43,7 @@ and each session writes only under its own.
   on S-010 with its reason, and the walk and the span's own visit price. Not done: the third check (another kind
   than declared) and the other registers. 15 new unit tests, 82 in all.
 
-- P-7 done, about 00:45: the third consistency check, a change of another kind than declared. `gg-layers s2` now
+- P-7 done, about 00:35: the third consistency check, a change of another kind than declared. `gg-layers s2` now
   also writes, per span, the changed pixels that ended as bare ground (vegetation index under 0.25 in the summer
   after; a second observation row with its own source). Where at least half of what an explainer covers is bare
   ground, its claim is rejected as `different_kind`: a felling or a clearing leaves slash and ground vegetation,

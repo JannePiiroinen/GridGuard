@@ -162,7 +162,10 @@ coders read it; the rest of the team does not.
   Tell your person once; do not retry in a loop.
 - **On each machine:** the member's key and the channel's address are the environment variables
   `ATLAS_KOODIKANAVA_TOKEN` and `ATLAS_KOODIKANAVA_URL`. The person sets both and restarts Claude Code;
-  neither is ever written into this repository or the chat.
+  neither is ever written into this repository or the chat. Hooks run in Claude Code's own environment
+  and do not read the shell profile, so a variable exported only in `~/.zshrc` reaches the Bash tool
+  but not the channel's hooks: put both in the `env` block of the user-level `~/.claude/settings.json`
+  (checked on Petri's Mac on 27.11.).
 
 ## Working practice
 

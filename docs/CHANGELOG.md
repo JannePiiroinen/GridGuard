@@ -158,6 +158,16 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The field engineer's phone view (`field.html`, decision T36): today's tasks with only the place, the
+  towers and what to check; a small map; the tower number as the primary location with the phone's
+  GNSS accuracy beside it; three answers and a note. Each report gets a phone-made `client_id`, waits
+  in an outbox on the phone and is sent when the network returns; a service worker keeps the page
+  openable offline. API: `GET /tasks` (until actions are stored: unexplained events recommended for a
+  visit or in the hybrid queue) and `POST /reports` (201 the first time, 200 on a repeat, 409 for an
+  id reused on another event). Walked through in headless Chrome over CDP at 390 x 844: a report
+  online; the network cut, the page reloaded from the phone's cache with the task list, a report
+  saved offline; the network back, it synced on its own; both rows in the database once, the device
+  and server times apart, the ledger verifying over 18 rows. 23 API unit tests.
 - The event reasoning view (`event.html?id=`, opened by clicking a span or from a queue card's map
   popup) on `GET /events/{id}`: the span on a small map with its corridor, reference strip, the
   observed change and every explainer touching them; what was measured (area, change against the

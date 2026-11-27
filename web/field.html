@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0E151B">
+  <title>Field · GridGuard</title>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="common.css">
+  <style>
+    body { height: auto; min-height: 100vh; }
+    .app { width: 100%; max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column;
+      background: var(--bg); }
+
+    .app > section { flex: 1; }
+    .banner { display: flex; align-items: center; gap: 10px; padding: 10px 16px; font-size: 13px; }
+    .banner.offline { background: #3A2A12; color: #FCE7C8; }
+    .banner.online { background: #15291F; color: #9FE0B8; border-bottom: 1px solid #2C5A40; }
+    .banner .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .banner.offline .dot { background: var(--unexplained); }
+    .banner.online .dot { background: var(--ok); }
+
+    .top { padding: 14px 16px 12px; background: var(--panel); border-bottom: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 4px; }
+    .top-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    h1 { margin: 0; font-size: 21px; font-weight: 600; }
+    .back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px 0 0;
+      background: none; border: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+
+    .content { flex: 1; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+    .task { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; width: 100%;
+      background: var(--panel); border: 1px solid var(--line); color: inherit; font: inherit; text-align: left;
+      cursor: pointer; min-height: 44px; }
+    .task:hover, .task:focus-visible { border-color: var(--unexplained); outline: none; }
+    .task-head { display: flex; align-items: center; gap: 8px; }
+    .tag { font-family: var(--mono); font-size: 12px; font-weight: 500; padding: 1px 7px; border-radius: 4px;
+      background: var(--unexplained); color: var(--bg); }
+    .sub { font-size: 13px; color: var(--muted); }
+    .done-mark { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--ok); }
+
+    #map { height: 170px; border-radius: 10px; overflow: hidden; }
+    .check { margin: 0; font-size: 15px; line-height: 1.5; }
+    .card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px;
+      background: var(--panel); border: 1px solid var(--line); font-size: 14px; }
+    .card-title { font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+    .towers { display: flex; gap: 8px; }
+    .towers label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+      border-radius: 8px; border: 1px solid #3A4A56; background: var(--bg); cursor: pointer; font-family: var(--mono); }
+    .towers input { accent-color: var(--unexplained); }
+    .towers label:has(input:checked) { border: 2px solid var(--unexplained); }
+    textarea { width: 100%; min-height: 64px; resize: vertical; border-radius: 8px; border: 1px solid #3A4A56;
+      background: var(--bg); color: var(--text); font: inherit; padding: 8px 10px; }
+    label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+
+    .answers { display: flex; flex-direction: column; gap: 8px; }
+    .answers .row { display: flex; gap: 8px; }
+    .btn { min-height: 48px; border-radius: 10px; font: inherit; font-size: 15px; cursor: pointer; flex: 1;
+      border: 1px solid #3A4A56; background: var(--panel); color: var(--text); }
+    .btn.primary { min-height: 52px; border: none; background: var(--unexplained); color: var(--bg); font-size: 16px; font-weight: 600; }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .saved { padding: 12px; border-radius: 10px; background: #15291F; border: 1px solid #2C5A40; color: #9FE0B8; font-size: 14px; }
+
+    .outbox { display: flex; flex-direction: column; gap: 10px; }
+    .item { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px;
+      background: var(--panel); border: 1px solid var(--line); }
+    .item-head { display: flex; align-items: center; gap: 8px; }
+    .state-sent { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--ok); }
+    .state-waiting { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--sim); }
+    .state-failed { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--bad); }
+    .empty { margin: 0; font-size: 14px; color: var(--muted); }
+    nav.tabs { display: flex; border-top: 1px solid var(--line); background: var(--bar); position: sticky; bottom: 0; }
+    nav.tabs button { flex: 1; min-height: 52px; background: none; border: none; color: var(--muted); font: inherit;
+      font-size: 14px; cursor: pointer; }
+    nav.tabs button[aria-current="page"] { color: var(--text); font-weight: 600; box-shadow: inset 0 2px 0 var(--unexplained); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="banner offline" id="banner" role="status" aria-live="polite"><span class="dot"></span><span id="banner-text">Checking the connection…</span></div>
+
+    <!-- Task list -->
+    <section id="view-list">
+      <div class="top">
+        <div class="top-row"><span>GridGuard field</span><span class="sim-badge" id="list-sim" hidden>SIMULATED</span></div>
+        <h1>Today's tasks</h1>
+        <div class="sub" id="tasks-age"></div>
+      </div>
+      <div class="content" id="tasks"></div>
+    </section>
+
+    <!-- One task -->
+    <section id="view-task" hidden>
+      <div class="top">
+        <button class="back" type="button" id="back"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Tasks</button>
+        <div class="top-row"><span class="tag" id="task-tag"></span><span id="task-span" class="mono"></span><span class="sim" id="task-sim" hidden>SIMULATED</span></div>
+        <h1 id="task-title"></h1>
+      </div>
+      <div class="content">
+        <div id="map" role="img" aria-label="The span, the changed area, both towers and your position"></div>
+        <p class="check" id="task-check"></p>
+        <div class="sub" id="task-access"></div>
+
+        <div class="card">
+          <span class="card-title">Where you are</span>
+          <span>Pick the tower you report from. The tower number is the primary location.</span>
+          <div class="towers" id="towers"></div>
+          <span class="sub" id="gnss">Phone position: not read yet.</span>
+        </div>
+
+        <label class="field">Note (optional)
+          <textarea id="note" maxlength="2000" placeholder="What you saw, photos taken"></textarea>
+        </label>
+
+        <div class="saved" id="saved" hidden></div>
+
+        <div class="answers">
+          <button class="btn primary" type="button" data-result="confirmed">Change confirmed</button>
+          <div class="row">
+            <button class="btn" type="button" data-result="rejected">No change found</button>
+            <button class="btn" type="button" data-result="no_access">Could not access</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sent and waiting reports -->
+    <section id="view-sync" hidden>
+      <div class="top">
+        <div class="top-row"><span>GridGuard field</span></div>
+        <h1>Reports</h1>
+        <div class="sub">Saved on this phone first, sent when the network is back.</div>
+      </div>
+      <div class="content">
+        <div class="outbox" id="outbox"></div>
+        <button class="btn" type="button" id="sync-now">Send now</button>
+      </div>
+    </section>
+
+    <nav class="tabs" aria-label="Views">
+      <button type="button" id="tab-list" aria-current="page">Tasks</button>
+      <button type="button" id="tab-sync">Reports <span id="waiting-count"></span></button>
+    </nav>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="vendor/maplibre-gl.js"></script>
+  <script>
+    const API_URL = (window.GRIDGUARD_CONFIG && window.GRIDGUARD_CONFIG.apiUrl) || "http://localhost:8000";
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const time = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "–");
+    const RESULT = { confirmed: "Change confirmed", rejected: "No change found", no_access: "Could not access" };
+
+    // ---- Storage on the phone: the task list and the outbox. Never the only copy for long. ----
+    const store = {
+      get(key, fallback) {
+        try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
+      },
+      set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
+    };
+    let tasks = store.get("gg.tasks", { at: null, items: [] });
+    let outbox = store.get("gg.outbox", []);
+    let reachable = false;
+
+    function uuid() {
+      if (crypto.randomUUID) return crypto.randomUUID();
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+      const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+      return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(`${API_URL}${path}`, { ...options, signal: AbortSignal.timeout(6000) });
+      return res;
+    }
+
+    // ---- Connection banner ----
+    function renderBanner() {
+      const waiting = outbox.filter((r) => r.state !== "sent").length;
+      const b = $("banner");
+      b.className = `banner ${reachable ? "online" : "offline"}`;
+      $("banner-text").innerHTML = reachable
+        ? `<b>Online.</b> ${waiting ? `${waiting} report${waiting === 1 ? "" : "s"} waiting to send.` : "Everything is sent."}`
+        : `<b>Offline.</b> Reports are saved on this phone and sent later.`;
+      $("waiting-count").textContent = waiting ? `(${waiting})` : "";
+    }
+
+    // ---- Tasks ----
+    async function refreshTasks() {
+      try {
+        const res = await api("/tasks");
+        if (!res.ok) throw new Error(res.status);
+        tasks = { at: new Date().toISOString(), items: await res.json() };
+        store.set("gg.tasks", tasks);
+        reachable = true;
+      } catch {
+        reachable = false;
+      }
+      renderBanner();
+      renderTasks();
+    }
+
+    function reportFor(eventId) {
+      return outbox.filter((r) => r.body.event_id === eventId).at(-1);
+    }
+
+    function renderTasks() {
+      $("tasks-age").textContent = tasks.at ? `List from ${time(tasks.at)}${reachable ? "" : " (kept on this phone)"}` : "No list on this phone yet.";
+      $("list-sim").hidden = !tasks.items.some((t) => t.simulated);
+      if (!tasks.items.length) {
+        $("tasks").innerHTML = `<p class="empty">${tasks.at ? "No tasks right now." : "Connect once to load today's tasks."}</p>`;
+        return;
+      }
+      $("tasks").innerHTML = tasks.items.map((t, i) => {
+        const r = reportFor(t.event_id);
+        return `<button class="task" type="button" data-i="${i}">
+          <span class="task-head"><span class="tag">${i + 1}</span><b>Between ${esc(t.tower_a)} and ${esc(t.tower_b)}</b>
+            ${r ? `<span class="done-mark">${esc(RESULT[r.body.result])}</span>` : ""}</span>
+          <span class="sub">Span <span class="mono">${esc(t.span_id)}</span>${t.area_m2 ? ` · ${(t.area_m2 / 10000).toFixed(2)} ha` : ""}${t.simulated ? ' · <span class="sim">SIMULATED</span>' : ""}</span>
+        </button>`;
+      }).join("");
+      $("tasks").querySelectorAll(".task").forEach((b) => b.addEventListener("click", () => openTask(tasks.items[+b.dataset.i], +b.dataset.i)));
+    }
+
+    // ---- One task ----
+    let current = null, map = null, position = null;
+
+    function show(view) {
+      for (const v of ["list", "task", "sync"]) $(`view-${v}`).hidden = v !== view;
+      $("tab-list").setAttribute("aria-current", view === "sync" ? "false" : "page");
+      $("tab-sync").setAttribute("aria-current", view === "sync" ? "page" : "false");
+      window.scrollTo(0, 0);
+    }
+
+    function openTask(t, i) {
+      current = t;
+      $("task-tag").textContent = i + 1;
+      $("task-span").textContent = t.span_id;
+      $("task-sim").hidden = !t.simulated;
+      $("task-title").textContent = `Check between ${t.tower_a} and ${t.tower_b}`;
+      $("task-check").textContent = t.check;
+      $("task-access").textContent = [
+        t.walk_min_from_road != null ? `About ${Math.round(t.walk_min_from_road)} min walk from the road` : null,
+        t.wet_ground ? "Wet ground or bog" : null,
+      ].filter(Boolean).join(" · ");
+      $("towers").innerHTML = [t.tower_a, t.tower_b].map((id, k) =>
+        `<label><input type="radio" name="tower" value="${esc(id)}" ${k === 1 ? "checked" : ""}>${esc(id)}</label>`).join("");
+      $("note").value = "";
+      const r = reportFor(t.event_id);
+      showSaved(r);
+      show("task");
+      drawMap(t);
+      readPosition();
+    }
+
+    function showSaved(r) {
+      $("saved").hidden = !r;
+      if (r) $("saved").innerHTML = `<b>${esc(RESULT[r.body.result])}</b> saved on this phone at ${time(r.body.reported_at)}. `
+        + (r.state === "sent" ? `Received by the control room at ${time(r.received_at)}.` : "Will be sent when the network is back.");
+    }
+
+    function drawMap(t) {
+      const style = navigator.onLine && reachable
+        ? "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+        : { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#1A2622" } }] };
+      if (map) map.remove();
+      map = new maplibregl.Map({ container: "map", style, attributionControl: { compact: true }, interactive: true });
+      map.on("error", () => {}); // a missing base map tile must not break the task view
+      map.on("load", () => {
+        const fc = (gs) => ({ type: "FeatureCollection", features: gs.filter(Boolean).map((g) => ({ type: "Feature", geometry: g, properties: {} })) });
+        map.addSource("change", { type: "geojson", data: fc([t.change_geom]) });
+        map.addSource("span", { type: "geojson", data: fc([t.span_geom]) });
+        map.addSource("towers", { type: "geojson", data: fc([{ type: "Point", coordinates: t.tower_a_lonlat }, { type: "Point", coordinates: t.tower_b_lonlat }]) });
+        map.addSource("me", { type: "geojson", data: fc([]) });
+        map.addLayer({ id: "change", type: "fill", source: "change", paint: { "fill-color": "#F08A4B", "fill-opacity": 0.55 } });
+        map.addLayer({ id: "span", type: "line", source: "span", paint: { "line-color": "#E6ECEF", "line-width": 3 } });
+        map.addLayer({ id: "towers", type: "circle", source: "towers", paint: { "circle-radius": 6, "circle-color": "#16212A", "circle-stroke-color": "#E6ECEF", "circle-stroke-width": 2.5 } });
+        map.addLayer({ id: "me", type: "circle", source: "me", paint: { "circle-radius": 7, "circle-color": "#6E9BE0", "circle-stroke-color": "#16212A", "circle-stroke-width": 2.5 } });
+        const b = new maplibregl.LngLatBounds(t.tower_a_lonlat, t.tower_a_lonlat);
+        b.extend(t.tower_b_lonlat);
+        map.fitBounds(b, { padding: 40, duration: 0, maxZoom: 16 });
+        if (position) placeMe();
+      });
+    }
+
+    function placeMe() {
+      if (!map || !position || !map.getSource("me")) return;
+      map.getSource("me").setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: {},
+        geometry: { type: "Point", coordinates: [position.lon, position.lat] } }] });
+    }
+
+    function readPosition() {
+      if (!navigator.geolocation) { $("gnss").textContent = "This phone gives no position; the tower number is used."; return; }
+      navigator.geolocation.getCurrentPosition((p) => {
+        position = { lon: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy };
+        $("gnss").textContent = `Phone position ±${Math.round(position.accuracy)} m (GNSS; a web page cannot tell whether Galileo was used).`;
+        placeMe();
+      }, () => {
+        position = null;
+        $("gnss").textContent = "No phone position; the tower number is used.";
+      }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+    }
+
+    function saveReport(result) {
+      const tower = document.querySelector("input[name=tower]:checked");
+      const body = {
+        client_id: uuid(),
+        event_id: current.event_id,
+        tower_id: tower ? tower.value : null,
+        result,
+        note: $("note").value.trim() || null,
+        position_source: "tower_number",
+        position_quality: position ? { source: "gnss", accuracy_m: Math.round(position.accuracy) } : { source: "tower_number" },
+        lon: position ? position.lon : null,
+        lat: position ? position.lat : null,
+        reported_at: new Date().toISOString(),
+        // A report on a simulated event is part of the demo, so it is marked simulated as well.
+        simulated: !!current.simulated,
+      };
+      const entry = { body, state: "waiting", received_at: null };
+      outbox.push(entry);
+      store.set("gg.outbox", outbox);
+      showSaved(entry);
+      renderBanner();
+      renderTasks();
+      sync();
+    }
+
+    // ---- Sync: send every waiting report; the server stores each client_id once ----
+    let syncing = false;
+    async function sync() {
+      if (syncing) return;
+      syncing = true;
+      for (const entry of outbox.filter((r) => r.state !== "sent")) {
+        try {
+          const res = await api("/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(entry.body) });
+          if (res.ok) {
+            const saved = await res.json();
+            entry.state = "sent";
+            entry.received_at = saved.received_at;
+            reachable = true;
+          } else if (res.status >= 400 && res.status < 500) {
+            entry.state = "failed";
+            entry.error = (await res.json().catch(() => ({}))).detail || `refused (${res.status})`;
+            reachable = true;
+          } else {
+            reachable = false;
+            break;
+          }
+        } catch {
+          reachable = false;
+          break;
+        }
+      }
+      store.set("gg.outbox", outbox);
+      syncing = false;
+      renderBanner();
+      renderOutbox();
+      if (current && !$("view-task").hidden) showSaved(reportFor(current.event_id));
+    }
+
+    function renderOutbox() {
+      if (!outbox.length) { $("outbox").innerHTML = '<p class="empty">No reports yet.</p>'; return; }
+      const byEvent = new Map();
+      for (const r of outbox) byEvent.set(r.body.event_id, [...(byEvent.get(r.body.event_id) || []), r]);
+      $("outbox").innerHTML = [...outbox].reverse().map((r) => {
+        const task = tasks.items.find((t) => t.event_id === r.body.event_id);
+        const where = task ? `Between ${esc(task.tower_a)} and ${esc(task.tower_b)}` : `Event ${esc(r.body.event_id)}`;
+        const state = r.state === "sent" ? `<span class="state-sent">Sent</span>`
+          : r.state === "failed" ? `<span class="state-failed">Refused</span>` : `<span class="state-waiting">Waiting</span>`;
+        const others = (byEvent.get(r.body.event_id) || []).length > 1 ? " · more than one answer on this task; all are kept" : "";
+        return `<div class="item"><span class="item-head"><b>${esc(RESULT[r.body.result])}</b>${r.body.simulated ? '<span class="sim">SIMULATED</span>' : ""}${state}</span>
+          <span class="sub">${where} · tower <span class="mono">${esc(r.body.tower_id || "–")}</span>${others}</span>
+          <span class="sub">Saved ${time(r.body.reported_at)}${r.received_at ? ` · received ${time(r.received_at)}` : ""}${r.error ? ` · ${esc(r.error)}` : ""}</span></div>`;
+      }).join("");
+    }
+
+    // ---- Wiring ----
+    $("back").addEventListener("click", () => { show("list"); });
+    $("tab-list").addEventListener("click", () => { show("list"); renderTasks(); });
+    $("tab-sync").addEventListener("click", () => { show("sync"); renderOutbox(); });
+    $("sync-now").addEventListener("click", () => sync());
+    document.querySelectorAll("[data-result]").forEach((b) => b.addEventListener("click", () => saveReport(b.dataset.result)));
+    window.addEventListener("online", () => { refreshTasks(); sync(); });
+    window.addEventListener("offline", () => { reachable = false; renderBanner(); });
+    setInterval(() => { sync(); if (!outbox.some((r) => r.state !== "sent")) refreshTasks(); }, 15000);
+
+    renderBanner();
+    renderTasks();
+    renderOutbox();
+    refreshTasks().then(sync);
+
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  </script>
+</body>
+</html>

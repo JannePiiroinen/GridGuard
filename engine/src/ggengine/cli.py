@@ -488,3 +488,66 @@ def events_main() -> None:
         "kept_explained": plan.kept_explained,
         "not_observed_anymore": plan.not_observed,
     }, indent=2))
+
+
+def terrain_main() -> None:
+    """gg-terrain: each span's water, wet ground, walk from a car road and visit cost, written to the span (P-3)."""
+    import statistics as st
+
+    import psycopg
+    from shapely import wkt
+
+    from . import events, terrain
+    from .db import read_span_lines, write_span_terrain
+
+    url = sources.env("DATABASE_URL")
+    area = json.loads((ROOT / "data" / "demo_area.json").read_text())
+    config = json.loads((ROOT / "data" / "cost_params.json").read_text())
+    walk = terrain.WalkParams.from_json(config["visit"])
+    base_eur = events.Params.from_json(config).levels["normal"].visit_dedicated_eur
+
+    with psycopg.connect(url) as conn:
+        spans = [(sid, wkt.loads(line), wkt.loads(corridor)) for sid, line, corridor in read_span_lines(conn)
+                 if corridor is not None]
+    if not spans:
+        raise SystemExit("no spans in the database; run gg-grid first")
+    xs = [v for _, line, _ in spans for v in (line.bounds[0], line.bounds[2])]
+    ys = [v for _, line, _ in spans for v in (line.bounds[1], line.bounds[3])]
+    margin = walk.search_m + 200
+    box = (min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin)
+
+    water, wet, roads = [], [], []
+    for sheet in area["mtk_sheets"]:
+        path = sources.mtk_sheet(sheet, RAW / "mtk" / "2025")
+        water += sources.mtk_features(path, "m", "p", terrain.WATER_CLASSES, box)
+        wet += sources.mtk_features(path, "m", "p", terrain.WET_CLASSES, box)
+        roads += sources.mtk_features(path, "l", "v", terrain.CAR_ROAD_CLASSES, box)
+    if not roads:
+        raise SystemExit("no car roads read from the map sheets; check GG_MTK_BASE_URL and data/raw/mtk")
+
+    result = terrain.span_terrain(spans, water, wet, roads, base_eur, walk)
+    with psycopg.connect(url) as conn:
+        write_span_terrain(conn, [(r.span_id, r.water_share, r.wet_ground, r.walk.minutes, r.visit_cost_eur)
+                                  for r in result])
+
+    corridor_m2 = {sid: corridor.area for sid, _, corridor in spans}
+    total = sum(corridor_m2.values())
+    walks = [r.walk.minutes for r in result if r.walk.minutes is not None]
+    metres = [r.walk.metres for r in result if r.walk.metres is not None]
+    costs = [r.visit_cost_eur for r in result]
+    print(json.dumps({
+        "spans": len(result),
+        "features_read": {"water": len(water), "wet": len(wet), "car_roads": len(roads)},
+        "water_share_of_all_corridors": round(sum(r.water_share * corridor_m2[r.span_id] for r in result) / total, 4),
+        "wet_share_of_all_corridors": round(sum(r.wet_share * corridor_m2[r.span_id] for r in result) / total, 4),
+        "spans_mostly_water_unchecked": [r.span_id for r in result if r.water_share >= events.WATER_UNCHECKED_SHARE],
+        "spans_with_some_water": sum(r.water_share > 0 for r in result),
+        "spans_on_wet_ground": sum(r.wet_ground for r in result),
+        "spans_across_water_or_without_a_road": [r.span_id for r in result if r.walk.minutes is None],
+        "spans_whose_nearest_road_is_across_water": sum(r.walk.across_water for r in result),
+        "walk_m": {"median": round(st.median(metres), 0), "max": round(max(metres), 0),
+                   "within_500_m": sum(m <= 500 for m in metres)} if metres else None,
+        "walk_min": {"median": round(st.median(walks), 1), "p90": round(sorted(walks)[int(0.9 * (len(walks) - 1))], 1),
+                     "max": round(max(walks), 1)} if walks else None,
+        "visit_cost_eur": {"base": base_eur, "min": min(costs), "median": st.median(costs), "max": max(costs)},
+    }, indent=2))

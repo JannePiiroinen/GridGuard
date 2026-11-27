@@ -62,6 +62,14 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-grid)
    ```
 
+   Then the terrain of each span from the same map sheets (no account, a few seconds): the share of water
+   in the corridor, wet ground, the walk from the nearest car road and the visit cost that follows from
+   it. A span whose corridor is mostly water becomes `unchecked` in step 3.
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-terrain)
+   ```
+
 2. Optionally, measure the Sentinel-2 summer change per span (2025 against 2026), written as
    observations. It needs a Copernicus Data Space account: `CDSE_CLIENT_ID`, `CDSE_CLIENT_SECRET`,
    `GG_CDSE_TOKEN_URL` and `GG_SH_PROCESS_URL` in `.env`; the rasters are cached under `data/raw/`.

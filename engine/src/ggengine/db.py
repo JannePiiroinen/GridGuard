@@ -80,6 +80,26 @@ def read_corridors(conn: psycopg.Connection) -> list[tuple[str, str]]:
     return [tuple(r) for r in rows]
 
 
+def read_span_lines(conn: psycopg.Connection) -> list[tuple[str, str, str]]:
+    """(span_id, the span's line WKT, corridor WKT) in EPSG:3067, in span order."""
+    rows = conn.execute(
+        "SELECT span_id, ST_AsText(geom), ST_AsText(corridor_geom) FROM span ORDER BY span_id"
+    ).fetchall()
+    return [tuple(r) for r in rows]
+
+
+def write_span_terrain(conn: psycopg.Connection, rows: list[tuple[str, float, bool, float | None, float]]) -> None:
+    """Sets each span's terrain: (span_id, water_share, wet_ground, walk_min_from_road or None, visit_cost_eur)."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            """
+            UPDATE span SET water_share = %s, wet_ground = %s, walk_min_from_road = %s, visit_cost_eur = %s
+            WHERE span_id = %s
+            """,
+            [(water, wet, walk, cost, sid) for sid, water, wet, walk, cost in rows],
+        )
+
+
 def write_next_free_pass(conn: psycopg.Connection, rows: list[tuple[str, object, str | None]]) -> None:
     """Sets each span's next free pass: (span_id, time or None, mission or None)."""
     with conn.transaction(), conn.cursor() as cur:
@@ -210,7 +230,8 @@ def read_event_inputs(conn: psycopg.Connection, source: str, confirming: tuple[s
         SELECT DISTINCT ON (o.span_id)
                o.span_id, o.obs_id, o.layer, o.magnitude IS NOT NULL, coalesce(o.area_m2, 0),
                s.criticality, s.visit_cost_eur, s.next_free_pass_at,
-               ST_X(ST_LineInterpolatePoint(s.geom, 0.5)), ST_Y(ST_LineInterpolatePoint(s.geom, 0.5))
+               ST_X(ST_LineInterpolatePoint(s.geom, 0.5)), ST_Y(ST_LineInterpolatePoint(s.geom, 0.5)),
+               s.water_share
         FROM observation o JOIN span s USING (span_id)
         WHERE o.source = %s AND NOT o.simulated
         ORDER BY o.span_id, o.t_end DESC, o.obs_id DESC
@@ -220,8 +241,8 @@ def read_event_inputs(conn: psycopg.Connection, source: str, confirming: tuple[s
     return [
         SpanInput(sid, obs_id, layer, checked, float(area), float(crit),
                   float(visit) if visit is not None else None, next_pass, float(x), float(y),
-                  tuple(second.get(sid, ())))
-        for sid, obs_id, layer, checked, area, crit, visit, next_pass, x, y in rows
+                  tuple(second.get(sid, ())), float(water) if water is not None else None)
+        for sid, obs_id, layer, checked, area, crit, visit, next_pass, x, y, water in rows
     ]
 
 

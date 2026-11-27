@@ -158,6 +158,12 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- Contract change for the control room's actions (asked by Petri in the thread, 27.11. evening):
+  `db/migrations/004_action.sql` adds `action` (event, action, who, when, why, readiness level,
+  simulated), append-only, chained in the ledger as a fifth kind; `architecture.md` adds the table,
+  `GET /tasks` and what `POST /events/{id}/action` writes. `db/tests/test_action.sql`: 10 checks.
+  Measured with `db/test.sh` on the Compose image, also together with #13's `003_event_image.sql`:
+  every database test passes.
 - The field engineer's phone view (`field.html`, decision T36): today's tasks with only the place, the
   towers and what to check; a small map; the tower number as the primary location with the phone's
   GNSS accuracy beside it; three answers and a note. Each report gets a phone-made `client_id`, waits

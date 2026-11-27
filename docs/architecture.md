@@ -165,14 +165,15 @@ engine gives the same ids and field reports stay attached to their spans.
 | `cost_params` | level, visit_dedicated_eur, visit_piggyback_eur, image_eur, miss_eur, explainer_trust, capacity_maintenance, capacity_hybrid, km (one row per level) |
 | `readiness` | readiness_id, level (`normal`, `disturbance`, `exceptional`), set_by, set_at, reason |
 | `outbound` | out_id, ledger_seq, channel (`kineis`), payload_hex, sent_at, status (`queued`, `sent`, `failed`), simulated |
-| `ledger` | seq, kind (`event`, `field_report`, `readiness`, `outbound`), ref_id, payload (json), prev_hash, hash, created_at |
+| `action` | action_id, event_id, action (`route`, `order_image`, `dispatch`, `wait_free`), set_by, set_at, reason, level (the readiness level it was decided under), simulated. Append-only: a changed mind is a new action, and the latest one counts |
+| `ledger` | seq, kind (`event`, `field_report`, `readiness`, `outbound`, `action`), ref_id, payload (json), prev_hash, hash, created_at |
 
 - **One tamper-evident chain:** `ledger` replaces the separate `prev_hash` and `hash` of `event`,
   `field_report` and `readiness`. Rows are appended only through one database function,
   `ledger_append(kind, ref_id, payload)`, which takes a lock, reads the last hash and writes
   `sha256(prev_hash || material)` over the canonical JSON text of the sequence number, kind, row id, UTC
   time and payload. Triggers call it on every insert, update and delete of `event`, `field_report`,
-  `readiness` and `outbound`, so neither the engine nor the API computes a hash or reaches into the
+  `readiness` and `outbound`, and on every insert of `action`, so neither the engine nor the API computes a hash or reaches into the
   other's code. The ledger is append-only. `GET /log/verify` returns `ledger_verify()` (`checked`,
   `first_bad_seq`, `head`). The schema is in `db/` (see `db/README.md`).
 - **Data age** is computed in the query from the observation's end time, never stored.
@@ -192,7 +193,8 @@ engine gives the same ids and field reports stay attached to their spans.
 | `GET /readiness` | the current readiness level, who set it, when and why |
 | `POST /readiness` | a person sets the level, with a reason; the change is appended to the ledger |
 | `GET /events/{id}` | the reasoning: layers, explainers and why an explanation was rejected, p, score, data age, the options with their prices and delays |
-| `POST /events/{id}/action` | `route`, `order_image`, `dispatch` or `wait_free` |
+| `POST /events/{id}/action` | `route`, `order_image`, `dispatch` or `wait_free`, with who and why; appended to `action` and the ledger |
+| `GET /tasks` | the field engineer's tasks: the events whose latest action is `route` or `dispatch`, each with only the place, the towers and what to check |
 | `POST /reports` | a field confirmation (idempotent by `client_id`) |
 | `GET /log/verify` | the ledger's verification |
 | `GET /cost` | cost per km per year with the given parameters |

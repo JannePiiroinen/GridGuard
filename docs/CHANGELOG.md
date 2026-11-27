@@ -132,6 +132,12 @@ and each session writes only under its own.
   (8 GB) at about 18:40: `docker compose up --build` starts all three, `db` healthy in about 6 s;
   `/health` gives `db: true`, and `db: false` within 0.1 s with the database stopped; idle memory
   db 23 MB, api 40 MB, web 7 MB (limits 768, 256 and 64 MB); images 699, 174 and 50 MB.
+- The map shows the line and its spans (J-1): `GET /spans?bbox=` serves the spans as GeoJSON in
+  EPSG:4326 with the terrain fields and the next free pass (400 with the reason for a malformed box,
+  503 without the database); the web draws them, fits the view to the line and shows a span's id,
+  towers, voltage and criticality (marked simulated) on hover. Measured with Petri's grid loader
+  (#4) run into the local database: 131 spans, all rendered in headless Chrome over CDP both online and
+  with every host but localhost unresolvable; a 25-span subset for a bbox. 9 API unit tests.
 - The map works isolated (Petri's review of #3): MapLibre GL JS is fetched into the web image at
   build time with pinned SHA-256 checksums (the same on unpkg and jsDelivr), and when CARTO's style
   does not answer within 3 s the map starts on a plain dark background. Checked in headless Chrome

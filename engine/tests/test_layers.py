@@ -65,6 +65,27 @@ def test_span_change_area_residual_and_unchecked():
     assert not res.checked and res.changed_m2 is None and res.residual is None
 
 
+def test_the_changed_pixels_that_ended_bare_are_told_apart():
+    # The same 8-pixel clearing; three of its pixels have almost no vegetation the summer after.
+    tf = from_origin(0, 200, 20, 20)
+    zones = layers.SpanZones("S-001", box(80, 0, 120, 200), box(0, 0, 40, 200).union(box(160, 0, 200, 200)),
+                             box(0, 0, 200, 200))
+    before = bands(0.45, shape=(10, 10))
+    after = bands(0.45, shape=(10, 10))
+    after[0, 0:4, 4:6] = 0.25
+    after[1, 0:4, 4:6] = 0.55  # a felling: slash and ground vegetation stay green
+    after[1, 0:3, 4] = 0.12  # bare soil
+    after[1, 8, 8] = 0.05  # bare, but not a changed pixel: not counted
+    res = layers.span_change(zones, before, after, tf)
+    assert res.changed_m2 == 8 * 400 and res.bare_m2 == 3 * 400
+    assert np.isclose(res.bare_geom_3067.area, 3 * 400, rtol=0.01)
+    assert res.geom_3067.buffer(1).contains(res.bare_geom_3067), "bare ground is a part of the change"
+    green = bands(0.45, shape=(10, 10))
+    green[0, 0:4, 4:6] = 0.25
+    none = layers.span_change(zones, before, green, tf)
+    assert none.bare_m2 == 0.0 and none.bare_geom_3067 is None
+
+
 def test_box_snaps_outward_to_the_20_m_grid():
     b = sentinel.Box.snapped(401, 6880019, 459, 6880041)
     assert (b.minx, b.miny, b.maxx, b.maxy) == (400, 6880000, 460, 6880060)

@@ -43,6 +43,18 @@ and each session writes only under its own.
   on S-010 with its reason, and the walk and the span's own visit price. Not done: the third check (another kind
   than declared) and the other registers. 15 new unit tests, 82 in all.
 
+- P-7 done, about 00:45: the third consistency check, a change of another kind than declared. `gg-layers s2` now
+  also writes, per span, the changed pixels that ended as bare ground (vegetation index under 0.25 in the summer
+  after; a second observation row with its own source). Where at least half of what an explainer covers is bare
+  ground, its claim is rejected as `different_kind`: a felling or a clearing leaves slash and ground vegetation,
+  bare soil or earthworks is something else. A declaration of land-use change is the exception, because bare
+  ground is what it declares. Measured on the demo line first: the changed corridor pixels have a median
+  vegetation index of 0.55 the summer after, and 0.88 of the 24.3 ha changed (3.6%) ended as bare ground, on 12
+  spans; the largest share on one span is 40%, so on this line the check rejects no claim and the events stay as
+  they were (68 explained, 5 unexplained, 1 unchecked; the explanation rates unchanged). Beside the corridor bare
+  ground is more common (about 12% of the changed pixels), so the check matters when the rate is measured there
+  (P-4). A rerun wrote nothing; `ledger_verify()` checked 319 links, none bad. 5 new unit tests, 87 in all.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

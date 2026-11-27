@@ -134,8 +134,12 @@ def layers_main() -> None:
 
     t_start, t_end = f"{args.before}-06-01", f"{args.after}-08-31"
     rows = [(r.span_id, r.residual, r.changed_m2, r.geom_3067.wkt if r.geom_3067 else None) for r in results]
+    # A second row per span: the part of the change that ended as bare ground, as its share of the change.
+    bare = [(r.span_id, (r.bare_m2 / r.changed_m2 if r.changed_m2 else 0.0) if r.checked else None, r.bare_m2,
+             r.bare_geom_3067.wkt if r.bare_geom_3067 else None) for r in results]
     with psycopg.connect(url) as conn:
         upsert_observations(conn, layers.S2_SOURCE, "terrain", t_start, t_end, rows)
+        upsert_observations(conn, layers.S2_BARE_SOURCE, "terrain", t_start, t_end, bare)
     checked = [r for r in results if r.checked]
     print(json.dumps({
         "spans": len(results),
@@ -143,6 +147,8 @@ def layers_main() -> None:
         "unchecked": len(results) - len(checked),
         "spans_with_change": sum(1 for r in checked if r.changed_m2),
         "changed_ha_in_corridor": round(sum(r.changed_m2 or 0 for r in checked) / 10000, 2),
+        "of_it_bare_ground_ha": round(sum(r.bare_m2 or 0 for r in checked) / 10000, 2),
+        "spans_with_bare_ground": sum(1 for r in checked if r.bare_m2),
         "window": [t_start, t_end],
     }, indent=2))
 
@@ -443,6 +449,7 @@ def events_main() -> None:
         if not spans:
             raise SystemExit("no observations in the database; run gg-layers s2 first")
         changes = {sid: (wkt.loads(g), t0, t1) for sid, (g, t0, t1) in read_changes(conn, layers.S2_SOURCE).items()}
+        bare = {sid: wkt.loads(g) for sid, (g, _, _) in read_changes(conn, layers.S2_BARE_SOURCE).items()}
         known = read_explainers(conn, ("metsakeskus:", "simulated:worklist:"))
         km = line_km(conn)
 
@@ -460,11 +467,11 @@ def events_main() -> None:
     told, rate_events, rate_m2 = {}, dict.fromkeys(subsets, 0), dict.fromkeys(subsets, 0.0)
     for sid, (change, t0, t1) in changes.items():
         candidates = near(change)
-        told[sid] = explainers.explain(change, t0, t1, candidates)
+        told[sid] = explainers.explain(change, t0, t1, candidates, bare.get(sid))
         for name, keep in subsets.items():
             subset = [e for e in candidates if keep(e)]
-            rate_events[name] += explainers.explain(change, t0, t1, subset).explained
-            rate_m2[name] += explainers.area_explained([(change, t0, t1)], subset)
+            rate_events[name] += explainers.explain(change, t0, t1, subset, bare.get(sid)).explained
+            rate_m2[name] += explainers.area_explained([(change, t0, t1, bare.get(sid))], subset)
     spans = [replace(s, verdict=events.Verdict(told[s.span_id].explained,
                                                told[s.span_id].explainer.exp_id if told[s.span_id].explainer else None,
                                                told[s.span_id].rejected))
@@ -530,6 +537,7 @@ def events_main() -> None:
             },
             "spans_with_change": with_change,
             "changed_ha": round(changed_m2 / 10000, 2),
+            "of_it_bare_ground_ha": round(sum(g.area for g in bare.values()) / 10000, 2),
             "explained_share_of_the_changed_area": {name: round(m2 / changed_m2, 3) if changed_m2 else None
                                                     for name, m2 in rate_m2.items()},
             "explained_share_of_the_spans_with_change": {name: round(n / with_change, 3) if with_change else None

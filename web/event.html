@@ -72,6 +72,8 @@
       .kinds button { padding: 6px 10px; line-height: 1.25; }
       .compare { height: 340px; }
     }
+    /* On a touch screen a sideways finger moves the line and an upright swipe still scrolls the page. */
+    @media (hover: none) { .compare { touch-action: pan-y; } }
     .decision { padding: 12px 14px; border-radius: var(--radius); background: #e6f4ec; border: 1px solid #9fd3b4;
       color: #1d6b40; font-size: 14px; }
     .decision.back { background: #fdecee; border-color: var(--unexplained); color: var(--unexplained); }
@@ -642,6 +644,9 @@
       const make = (container, img) => new maplibregl.Map({
         container, style: compareStyle(img), bounds, fitBoundsOptions: { padding: 10 },
         attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+        // On a phone one finger moves the comparison line (and scrolls the page), two fingers move and zoom the image.
+        cooperativeGestures: TOUCH,
+        locale: { "CooperativeGesturesHandler.MobileHelpText": "Drag sideways to compare. Two fingers move the image." },
       });
       const period = (i) => `${fmtMonth(i.taken_from)} to ${fmtMonth(i.taken_to)}`;
       if (single) {
@@ -695,6 +700,7 @@
       $("handle").setAttribute("aria-valuetext", `${Math.round(lastSplit * 100)}% before`);
     }
 
+    const TOUCH = matchMedia("(hover: none)").matches;
     let wired = false;
     function wireHandle() {
       if (wired) return;
@@ -709,6 +715,22 @@
       handle.addEventListener("pointermove", (e) => {
         if (handle.hasPointerCapture(e.pointerId)) setSplit(toFraction(e.clientX));
       });
+      // On a phone one finger anywhere on the comparison moves the line; a second finger hands over to the maps.
+      if (TOUCH) {
+        const down = new Set();
+        let dragging = null;
+        box.addEventListener("pointerdown", (e) => {
+          if (e.pointerType !== "touch") return;
+          down.add(e.pointerId);
+          dragging = down.size === 1 ? e.pointerId : null;
+        }, { capture: true });
+        box.addEventListener("pointermove", (e) => {
+          if (e.pointerId === dragging) setSplit(toFraction(e.clientX));
+        }, { capture: true });
+        const up = (e) => { down.delete(e.pointerId); if (e.pointerId === dragging) dragging = null; };
+        box.addEventListener("pointerup", up, { capture: true });
+        box.addEventListener("pointercancel", up, { capture: true });
+      }
       handle.addEventListener("keydown", (e) => {
         const step = e.shiftKey ? 0.2 : 0.05;
         if (e.key === "ArrowLeft") setSplit(lastSplit - step);

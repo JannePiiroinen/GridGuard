@@ -299,6 +299,12 @@ and each session writes only under its own.
 
 ### Janne
 
+- Phone, Janne's third test: the span's card on the map opens the reasoning from anywhere on it, not only its link;
+  the before and after comparison on a phone takes one finger as the comparison line (and an upright swipe scrolls
+  the page) and two fingers to move and zoom the image (MapLibre's cooperative gestures, with our own help text);
+  before, one finger moved the image and the line could not be dragged. Checked with touch at 390 x 844: one finger
+  moved the line from 50% to 10% with the image still, two fingers moved the image, a tap on the card's text opened
+  the reasoning.
 - Phone map, from Janne's second test: a tap on the map found no span (the line is a few pixels wide); a tap now looks
   within 16 px and prefers the span with a finding, and on a phone it shows the span's card with "Open the reasoning"
   instead of leaving the page (a desktop click still opens the reasoning). A queue card on a phone scrolls the map

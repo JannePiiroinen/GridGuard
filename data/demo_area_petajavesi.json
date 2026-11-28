@@ -1,0 +1,10 @@
+{
+  "description": "The demo section: Fingrid's 400 kV line south from the Petajavesi substation (decision T5). OSM identifies the line and its voltage; tower positions come from the MML topographic database.",
+  "line_id": "L-1896",
+  "voltage_kv": 400,
+  "osm_line_way": 33691045,
+  "osm_parallel_way": 33691046,
+  "parallel_voltage_kv": 110,
+  "chainage_from": "south",
+  "mtk_sheets": ["N4133L", "N4133R", "N4134L", "N4134R", "N4143L", "N4143R", "N4144L", "N4144R", "N4233L"]
+}

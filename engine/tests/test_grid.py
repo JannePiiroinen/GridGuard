@@ -75,3 +75,27 @@ def test_corridor_ends_flat_at_the_towers():
     towers = grid.match_towers(LINE, OSM, MTK)
     first = grid.build_spans(towers)[0]
     assert not first.corridor.contains(Point(400000, 6880000 - 5)), "no round cap past the tower"
+
+
+def test_a_second_line_gets_its_own_ids_and_the_operators_opening_is_the_corridor():
+    from shapely.geometry import box as rect
+
+    towers = [grid.Tower(grid.tower_id(i, "HN"), i, str(i), 0.0, 300.0 * (i - 1), 300.0 * (i - 1), "mtk")
+              for i in range(1, 4)]
+    opening = rect(-20, -50, 20, 700)  # the operator's 40 m right-of-way
+    spans = grid.build_spans(towers, code="HN", opening=opening, corridor_m=25.0)
+    assert [s.span_id for s in spans] == ["S-HN-001", "S-HN-002"]
+    assert spans[0].tower_a == "T-HN-001"
+    assert abs(spans[0].corridor.area - 40 * 300) < 1.0  # the opening within the span's slab
+    assert spans[0].corridor.intersection(spans[0].reference).area < 1.0
+    assert grid.line_code("S-HN-001") == "HN" and grid.line_code("S-014") == ""
+
+
+def test_a_line_with_only_its_end_towers_in_osm_takes_its_poles_from_mml():
+    line = LineString([(0, 0), (0, 3000)])
+    osm = [(0.0, 0.0, None), (0.0, 3000.0, None)]
+    poles = [(3.0, 300.0 * i) for i in range(1, 10)] + [(30.0, 450.0)]  # nine on the line, one on a parallel line
+    out = grid.towers_from_poles(line, osm, poles)
+    assert len(out) == 11 and (30.0, 450.0, None) not in out
+    many = [(0.0, 300.0 * i, None) for i in range(11)]
+    assert grid.towers_from_poles(line, many, poles) == many  # OSM already has them

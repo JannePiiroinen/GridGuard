@@ -1,10 +1,26 @@
 {
-  "description": "The demo section: Fingrid's 400 kV line south from the Petajavesi substation (decision T5). OSM identifies the line and its voltage; tower positions come from the MML topographic database.",
-  "line_id": "L-1896",
-  "voltage_kv": 400,
-  "osm_line_way": 33691045,
-  "osm_parallel_way": 33691046,
-  "parallel_voltage_kv": 110,
-  "chainage_from": "south",
-  "mtk_sheets": ["N4133L", "N4133R", "N4134L", "N4134R", "N4143L", "N4143R", "N4144L", "N4144R", "N4233L"]
+  "description": "The demo area from 28.11.2026: the two Fingrid 110 kV lines Fingrid named as the ones it is most interested in, with Fingrid's own vegetation management areas (right-of-way and border zone) as the corridor. OSM identifies the lines and their voltage; tower positions come from the MML topographic database. Fingrid's areas are not in this repository (data/raw/fingrid/, not for publication without Fingrid's permission); without them the corridor is a buffer. The earlier demo line (Petajavesi 400 kV, data/demo_area_petajavesi.json) stays the measured validation of the method.",
+  "mtk_sheets": ["L4143L", "L4144L", "L4233L", "L4234L"],
+  "operator_areas": "data/raw/fingrid/vm_areas.geojson",
+  "simulated_worklist": false,
+  "lines": [
+    {
+      "line_id": "L-HN",
+      "code": "HN",
+      "name": "Hikia - Nurmijarvi 110 kV",
+      "voltage_kv": 110,
+      "osm_ways": [41223887, 348170658, 488294812],
+      "chainage_from": "north",
+      "operator_right_of_way": ["HI-NJ 110kV Johtoaukea"]
+    },
+    {
+      "line_id": "L-NR",
+      "code": "NR",
+      "name": "Nurmijarvi - Ruotsinkyla 110 kV (circuits I and L on one tower row)",
+      "voltage_kv": 110,
+      "osm_ways": [25766399],
+      "chainage_from": "north",
+      "operator_right_of_way": ["NJ-RUO I 110kV Johtoaukea", "NJ-RUO L 110kV Johtoaukea"]
+    }
+  ]
 }

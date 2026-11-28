@@ -147,3 +147,21 @@ def test_the_explained_area_counts_only_claims_that_hold():
     felling = declaration(box(-50, -50, 150, 90), source="metsakeskus:x.3")
     assert explainers.area_explained([(CHANGE, T0, T1)], [felling]) == pytest.approx(4000)
     assert explainers.area_explained([(CHANGE, T0, T1, BARE)], [felling]) == 0.0, "another kind explains no area"
+
+
+def test_a_field_parcel_explains_farming_even_when_the_ground_ends_bare():
+    from datetime import datetime, timezone
+
+    from shapely.geometry import box
+
+    from ggengine import explainers as ex
+
+    feats = [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]]},
+              "properties": {"TUNNUS": 7, "VUOSI": 2025, "KASVIKOODI": "1400", "KASVIKOODI_SELITE_FI": "Kaura"}}]
+    parcel = ex.field_parcels(feats)[0]
+    assert parcel.kind == ex.FIELD_PARCEL and parcel.source == "ruokavirasto:2025:7"
+    assert parcel.valid_to.year == 2026 and parcel.declares_bare_ground
+    change = box(10, 10, 60, 60)
+    seen = datetime(2026, 8, 20, tzinfo=timezone.utc)
+    told = ex.explain(change, seen, seen, [parcel], bare=change)  # a ploughed field ends bare: still farming
+    assert told.explained and told.explainer is parcel

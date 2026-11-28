@@ -202,6 +202,15 @@ and each session writes only under its own.
   declared, S-084 raised by the radar on 7.11.), 1 unchecked (the lake); 9.1 per 100 km a year with the simulated
   work list. A rerun writes nothing; `ledger_verify()` checked 458 links, none bad. 131 tests.
 
+- About 14:00, decisions T46 and T47. Every screen will show the code's version and the data's: `scripts/gg-version`
+  prints the checkout's version (`#54 8e97637`: the pull request that made the commit on `main`, and the commit,
+  `-dirty` with uncommitted changes); Compose passes it as `GG_VERSION` to the API and the web; the engine logs every
+  finished command with that version in the new table `engine_run` (`db/migrations/007_engine_run.sql`,
+  `engine/src/ggengine/runlog.py`), and `GET /health` gains `version` and `engine` (the contract in
+  `docs/architecture.md`). Why: on the two machines the same code showed 3, 5 and 6 findings for a person, and no
+  screen said which code or data it was. The autodemo's steps are in the contract for Janne. 165 engine tests and
+  the database tests pass.
+
 ### Janne
 
 - A dismissed finding comes back (Petri's rule of 28.11.): when the engine sees the change begin again after

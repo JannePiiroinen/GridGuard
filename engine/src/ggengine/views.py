@@ -52,6 +52,7 @@ from . import layers, sentinel
 from .cli import IMAGE_MARGIN_M, RAW, image_box
 from .overpass_fetch import PASS_GRID_M, decode_db
 from .sources import USER_AGENT
+from .runlog import recorded
 
 KINDS = ("change", "false_colour", "scene_true_colour", "radar_vh", "orthophoto")
 MAX_PNG_BYTES = 2 * 1024 * 1024  # the contract's limit (db/migrations/003_event_image.sql)
@@ -783,6 +784,7 @@ def read_event_meta(conn) -> dict[int, tuple[datetime | None, str | None]]:
     return {event_id: (seen, source) for event_id, seen, source in rows}
 
 
+@recorded("gg-views")
 def main() -> None:
     """gg-views: the control room's views of every unexplained event, written to DATABASE_URL (P-15)."""
     import psycopg

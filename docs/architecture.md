@@ -200,6 +200,7 @@ the line's code in the id (`S-HN-001`, `T-NR-065`, decision T43).
 | `action` | action_id, event_id, action (`route`, `order_image`, `dispatch`, `wait_free`, `dismiss`; a dismissal always has a reason, decision T38), set_by, set_at, reason, level (the readiness level it was decided under), simulated. Append-only: a changed mind is a new action, and the latest one counts |
 | `image_order` | order_id, event_id, action_id (the `order_image` action that chains it), tier (`commercial`, `tactical_access`), provider (`iceye`), target (a point in EPSG:3067), radius_m, created_at, speedup, approve_after_s, acquire_after_s, deliver_after_s (the plan, accelerated), window_start, window_end (the imaging window as ICEYE would set it), outcome (`active`, `rejected`), rejected_reason, simulated. Append-only; the state (`created`, `active`, `rejected`, `fulfilled`) is read from the plan at the time asked, so nothing runs in the background (backlog P-18) |
 | `ledger` | seq, kind (`event`, `field_report`, `readiness`, `outbound`, `action`), ref_id, payload (json), prev_hash, hash, created_at |
+| `engine_run` | run_id, command (`gg-events`, `gg-layers row-watch`, ...), version (`scripts/gg-version` of the checkout that ran it, `unknown` when git could not tell), started_at, finished_at, simulated. One row when an engine command that writes to the database finishes; a failed run writes none (decision T46, `db/migrations/007_engine_run.sql`) |
 
 - **One tamper-evident chain:** `ledger` replaces the separate `prev_hash` and `hash` of `event`,
   `field_report` and `readiness`. Rows are appended only through one database function,
@@ -234,7 +235,62 @@ the line's code in the id (`S-HN-001`, `T-NR-065`, decision T43).
 | `GET /log/verify` | the ledger's verification |
 | `GET /cost` | cost per km per year with the given parameters: `level`, `findings_per_100km_year` (what stays unexplained and reaches a person; default 18, decision P8), the shares of those settled at no cost `desk_share` and `wait_free_share` and on a planned route `route_share` at `route_eur` (default 0, the worst case, and the level's piggyback visit), the rest by the imagery rule with n = 1 (`image_eur`, `visit_eur`, `image_settles_share`); `worst_case_per_km_year_eur` beside it; the free screen and the registers cost nothing |
 | `GET /stats/explained` | the explanation rate as two numbers (decision T32): `all_open_data`, `without_operator_project`, the sample size and how it was measured |
-| `GET /health` | `mode` (`online`, `isolated`: whether the box can open a connection to `HEALTH_PROBE_HOST`; `null` when no probe is set), `data_age_h` and `last_sync` (from the newest observation's end), `pending_reports` (field tasks sent out with no report since), `readiness`, `ledger_head` (the first 12 hex of the last hash), `alert` (`channel`, `state`: `queued`, `sent`, `none`), and `status`, `db` |
+| `GET /health` | `mode` (`online`, `isolated`: whether the box can open a connection to `HEALTH_PROBE_HOST`; `null` when no probe is set), `data_age_h` and `last_sync` (from the newest observation's end), `pending_reports` (field tasks sent out with no report since), `readiness`, `ledger_head` (the first 12 hex of the last hash), `alert` (`channel`, `state`: `queued`, `sent`, `none`), and `status`, `db`; from 28.11. `version` (the API's `GG_VERSION`, `unknown` when not set) and `engine` (`command`, `version`, `finished_at` of the newest `engine_run` row whose command is `gg-events`; `null` when there is none or the table is missing), decision T46 |
+
+## The control room's version and autodemo (decisions T46, T47)
+
+**The version on every screen (T46).** Two people building two stacks must see at a glance whether their screens
+show the same code and the same data.
+
+- Under the GridGuard name on every page (the morning list, an event, the cost calculator, the field view) two
+  short lines: the code, `#55 1a2b3c4` (the stack's `GG_VERSION`), and the data, `data #55 · 28.11. 14:02` (the
+  engine's newest `gg-events` run from `GET /health` `engine`: its version and when it finished). A tooltip says
+  which is which.
+- The code's version comes from `scripts/gg-version` when the stack is built:
+  `GG_VERSION="$(scripts/gg-version)" docker compose up -d --build`. Compose passes it to the API (`GET /health`
+  `version`) and the web (`window.GRIDGUARD_CONFIG.version` in `config.js`, written by `web/40-config.sh`).
+- `unknown`, a `-dirty` version or an `engine` of `null` is shown in the alert colour: a version that cannot be
+  told is never shown as a clean one (the product's own rule, T35).
+- The version names the pull request that made the commit on `main` (`#55`) and the commit; a branch before its
+  merge shows the commit only. After each rebuild a coder says the version on the code channel.
+
+**The autodemo (T47).** A Play button in the morning list's header (`▶ Demo`) walks the funnel by itself on the
+stack's own data, so a judge, a mentor or the stage sees the process without anyone clicking. A person can stop it
+at any moment and go on with the mouse.
+
+- **Read-only.** The autodemo never writes: no decision, no image order, no dismissal, no readiness change. It
+  calls GET routes only (Log verify is `GET /log/verify`). An option is highlighted, never clicked.
+- **Its numbers are the stack's.** Every number in a caption is read from the API at that moment, never typed
+  into the script, so a caption cannot show what the stack does not have; a simulated row keeps its badge.
+- **The person takes over.** Stop, Esc, or any click or wheel on the page outside the caption bar stops the demo
+  and leaves the page as it is to explore; Space pauses and resumes; Play starts again from the first step.
+- **Pace.** About 8 seconds a step, about 90 seconds in all (the stage demo's slot is about 80). A caption bar at
+  the bottom shows the step's text, step n of N, Pause and Stop. Captions are in English.
+- **Steps**, each skipped when the stack has nothing for it:
+  1. The map fits every line. "GridGuard watches {lines}: {spans} spans, {km} km. Every free Sentinel-1 pass is
+     compared as it arrives. Next free pass in {h} h."
+  2. The "This pass" rows light up one by one. "This pass: {changed} spans changed, open registers explain
+     {explained}, {queued} reach a person."
+  3. One explained span is highlighted on the map. "Explained: a {explainer kind} covers this change: where, when
+     and what kind."
+  4. The top card of the queue is highlighted. "A person sees only what no one can explain: {queued} findings,
+     each with its cheapest next step."
+  5. That card's event opens. "{span}: {label}. First seen {first_seen_at}, {passes_agreeing} passes agree."
+  6. The image views: the before and after slider sweeps once, then each other kind for about 2 seconds. "The same
+     place processed several ways: true colour, false colour, the change, radar, MML's orthophoto."
+  7. The reasoning: the explainers tried and why each was rejected. "{n} register entries checked; none explains
+     it, and why."
+  8. The options, one by one. "Next free look in {h} h at no cost, an ICEYE image in {delay_h} h for {eur} EUR, or
+     a visit for {eur} EUR."
+  9. Log verify runs. "Every decision is chained in a tamper-evident log: {checked} links verified."
+  10. An event with `changed_since_dismissed`, if any, opens. "Dismissed, then changed again: the site watch
+      brings it back."
+  11. Back on the morning list. "Your turn: click any span, or press Play to watch again."
+- The walk continues across page loads (for example `?autodemo=<step>` in the address; the implementation is the
+  UI's). A screen recording of one run is the stage demo's recorded fallback.
+- **The morning list's count.** An `unexplained` event with `queue` `none` was raised by an earlier run that a
+  later run no longer raises (taken out of the queue, kept in history). The "This pass" rows show it apart, for
+  example "Unexplained 9: in a queue 6, no longer raised 3", so the count a person acts on is the queue's.
 
 ## Decided in the first hour (decision T35)
 

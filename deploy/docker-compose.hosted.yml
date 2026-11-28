@@ -1,0 +1,77 @@
+# The hosted live demo (decisions T53-T55): the same database, API and web as docker-compose.yml, behind one
+# origin for a Cloudflare tunnel. The proxy serves the control room at / and the API at /api/, so the browser
+# needs no second address and no CORS. The database starts empty, without the migrations: deploy/hosted.sh loads
+# a full dump of the demo database into it (schema, rows, images and the ledger as they are), and restores the
+# same dump every hour, so what visitors decide is kept for that hour only.
+#
+#   deploy/hosted.sh up        (on the server, in the repository's folder)
+#
+# Settings come from .env.hosted next to this repository's root (made by deploy/hosted.sh, never in git).
+
+name: gridguard-hosted
+
+services:
+  db:
+    build: ../db
+    image: gridguard-db:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env.hosted}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env.hosted}
+      POSTGRES_DB: ${POSTGRES_DB:?set in .env.hosted}
+    command: >
+      postgres
+      -c shared_buffers=96MB
+      -c work_mem=8MB
+      -c maintenance_work_mem=64MB
+      -c max_connections=20
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ${GG_DUMP_DIR:-../data/raw/deploy}:/dump:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    mem_limit: 512m
+    restart: unless-stopped
+
+  api:
+    build: ../api
+    image: gridguard-api:hosted
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      CORS_ORIGINS: ${GG_PUBLIC_ORIGIN:?set in .env.hosted}
+      ICEYE_MOCK_SPEEDUP: ${ICEYE_MOCK_SPEEDUP:-600}
+      GG_VERSION: ${GG_VERSION:-unknown}
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
+  web:
+    build: ../web
+    image: gridguard-web:hosted
+    environment:
+      API_PUBLIC_URL: ${GG_PUBLIC_ORIGIN}/api
+      GG_VERSION: ${GG_VERSION:-unknown}
+    depends_on:
+      - api
+    mem_limit: 64m
+    restart: unless-stopped
+
+  proxy:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+      - web
+    ports:
+      - "127.0.0.1:${GG_PROXY_PORT:-8390}:80"
+    mem_limit: 32m
+    restart: unless-stopped
+
+volumes:
+  db-data:

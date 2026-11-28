@@ -195,6 +195,24 @@ with an empty volume; after a schema change, `docker compose down -v` deletes th
 Dark Matter style and needs a network; in isolated operation the map shows only GridGuard's own
 layers.
 
+## The hosted live demo
+
+The control room runs as a live demo at one address (decisions T53 to T55): a visitor's first view is the autodemo,
+which walks the funnel by itself in about 90 seconds; a click hands the control room over, and Play starts the tour
+again. Decisions a visitor makes are kept for the hour: the server restores the demo database every hour. The same
+stack as above, behind one origin for a tunnel (`deploy/`):
+
+```bash
+deploy/hosted.sh dump
+```
+
+```bash
+GG_DEPLOY_HOST=<ssh alias> GG_PUBLIC_ORIGIN=https://<host name> deploy/hosted.sh push
+```
+
+On the server, cron runs `deploy/hosted.sh reset` every hour. `node scripts/record-autodemo.mjs` records the
+autodemo as an MP4 (1920 x 1080), the stage demo's recorded fallback.
+
 ## What is real and what is simulated
 
 *To be written at the event.* Every simulated layer is marked in the product as well.

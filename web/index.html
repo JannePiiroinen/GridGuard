@@ -69,6 +69,9 @@
     <div class="spacer"></div>
     <span class="chip" title="Hours since the newest observation ended">Data age <b class="mono" id="data-age">–</b></span>
     <span class="chip" id="readiness" title="Set by a person, never inferred">Readiness <b id="readiness-level">–</b></span>
+    <span class="chip" id="pending" hidden title="Field tasks sent out and still waiting for a report">Waiting for the field <b class="num" id="pending-n">0</b></span>
+    <span class="chip" id="alert" hidden title="The out-of-band alert through satellite IoT">Alert <b id="alert-state">–</b></span>
+    <span class="chip" id="ledger" hidden title="The start of the tamper-evident log's last hash">Log <b class="mono" id="ledger-head">–</b></span>
     <div class="status" id="status" data-state="unknown" role="status" aria-live="polite">
       <span class="dot"></span><span id="status-text">Checking…</span>
     </div>
@@ -330,8 +333,18 @@
     async function checkHealth() {
       try {
         const body = await api("/health");
-        if (body.db) show("online", "Online");
-        else show("degraded", "Online, database not responding");
+        if (!body.db) show("degraded", "Database not responding");
+        else if (body.mode === "isolated") show("isolated", "Isolated: working without a network");
+        else show("online", "Online");
+        if (body.readiness) $("readiness-level").textContent = body.readiness;
+        if (body.data_age_h != null) $("data-age").textContent = fmtHours(body.data_age_h);
+        $("pending").hidden = !body.pending_reports;
+        $("pending-n").textContent = body.pending_reports || 0;
+        const alert = body.alert || {};
+        $("alert").hidden = !alert.channel;
+        $("alert-state").textContent = alert.channel ? `${alert.state}${alert.simulated ? " (simulated)" : ""}` : "";
+        $("ledger").hidden = !body.ledger_head;
+        $("ledger-head").textContent = body.ledger_head ? `${body.ledger_head}…` : "";
       } catch {
         show("offline", "No connection");
       }

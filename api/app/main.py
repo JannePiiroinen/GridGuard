@@ -6,6 +6,8 @@ served as GeoJSON in EPSG:4326.
 
 import json
 import os
+import socket
+import time
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
@@ -537,10 +539,73 @@ def readiness() -> dict:
     return {key: json_value(value) for key, value in rows[0].items()}
 
 
+# The box is isolated when it cannot open a connection to the outside. The probe's host comes from the
+# environment (HEALTH_PROBE_HOST, host:port); without it the mode is not claimed either way.
+HEALTH_PROBE_HOST = os.environ.get("HEALTH_PROBE_HOST", "").strip()
+_probe_cache: dict = {"at": 0.0, "mode": None}
+
+
+def network_mode() -> str | None:
+    if not HEALTH_PROBE_HOST or ":" not in HEALTH_PROBE_HOST:
+        return None
+    now = time.monotonic()
+    if now - _probe_cache["at"] < 20:
+        return _probe_cache["mode"]
+    host, port = HEALTH_PROBE_HOST.rsplit(":", 1)
+    try:
+        with socket.create_connection((host, int(port)), timeout=1.5):
+            mode = "online"
+    except OSError:
+        mode = "isolated"
+    _probe_cache.update(at=now, mode=mode)
+    return mode
+
+
+HEALTH_SQL = """
+    SELECT
+        (SELECT max(t_end) FROM observation) AS last_sync,
+        (SELECT round((extract(epoch FROM now() - max(t_end)) / 3600)::numeric, 1) FROM observation) AS data_age_h,
+        (SELECT level FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1) AS readiness,
+        (SELECT head FROM ledger_verify()) AS ledger_head,
+        -- Field tasks still waiting for a report: the latest action sent a crew or put the span on a
+        -- route, and no report came in after it.
+        (SELECT count(*) FROM event e
+            JOIN LATERAL (SELECT action, set_at FROM action a WHERE a.event_id = e.event_id
+                          ORDER BY set_at DESC, action_id DESC LIMIT 1) la ON true
+            WHERE la.action IN ('dispatch', 'route')
+              AND NOT EXISTS (SELECT 1 FROM field_report r WHERE r.event_id = e.event_id
+                              AND r.reported_at >= la.set_at)) AS pending_reports,
+        (SELECT json_build_object('channel', channel, 'state', status, 'at', coalesce(sent_at, NULL),
+                                  'simulated', simulated)
+           FROM outbound ORDER BY out_id DESC LIMIT 1) AS alert
+"""
+
+
 @app.get("/health")
 def health() -> dict:
-    # A plain def runs in the thread pool, so a slow database never blocks the event loop.
-    return {"status": "online", "db": database_reachable()}
+    """The contract's health: online or isolated, the data's age and last sync, field tasks waiting for a
+    report, the readiness level, the start of the ledger head and the out-of-band alert's state."""
+    # A plain def runs in the thread pool, so a slow database or probe never blocks the event loop.
+    mode = network_mode()
+    try:
+        with connect() as conn:
+            row = conn.execute(HEALTH_SQL).fetchone()
+    except psycopg.Error:
+        return {"status": "online", "db": False, "mode": mode, "data_age_h": None, "last_sync": None,
+                "pending_reports": None, "readiness": None, "ledger_head": None,
+                "alert": {"channel": None, "state": "none"}}
+    alert = row["alert"] or {"channel": None, "state": "none"}
+    return {
+        "status": "online",
+        "db": True,
+        "mode": mode,
+        "data_age_h": json_value(row["data_age_h"]),
+        "last_sync": json_value(row["last_sync"]),
+        "pending_reports": row["pending_reports"],
+        "readiness": row["readiness"] or "normal",
+        "ledger_head": (row["ledger_head"] or "")[:12] or None,
+        "alert": alert,
+    }
 
 
 @app.get("/spans")

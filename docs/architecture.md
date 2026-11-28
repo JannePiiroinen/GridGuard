@@ -208,7 +208,7 @@ engine gives the same ids and field reports stay attached to their spans.
 | `GET /log/verify` | the ledger's verification |
 | `GET /cost` | cost per km per year with the given parameters |
 | `GET /stats/explained` | the explanation rate as two numbers (decision T32): `all_open_data`, `without_operator_project`, the sample size and how it was measured |
-| `GET /health` | `mode` (`online`, `isolated`), `data_age_h`, `last_sync`, `pending_reports`, `readiness`, `ledger_head` (the start of the last hash), `alert` (`channel`, `state`: `queued`, `sent`, `none`) |
+| `GET /health` | `mode` (`online`, `isolated`: whether the box can open a connection to `HEALTH_PROBE_HOST`; `null` when no probe is set), `data_age_h` and `last_sync` (from the newest observation's end), `pending_reports` (field tasks sent out with no report since), `readiness`, `ledger_head` (the first 12 hex of the last hash), `alert` (`channel`, `state`: `queued`, `sent`, `none`), and `status`, `db` |
 
 ## Decided in the first hour (decision T35)
 

@@ -53,3 +53,18 @@ def test_share_rounds_and_never_divides_by_zero():
     assert share(1, 3) == 0.333
     assert share(0, 0) is None
     assert share(5, 5) == 1.0
+
+
+from app.main import cost_model  # noqa: E402
+
+
+def test_cost_takes_an_image_first_when_it_is_cheaper_than_q_visits():
+    m = cost_model(18, image_eur=300, visit_eur=650, q=0.7)
+    assert m["image_first"] and m["per_finding_eur"] == 300 + 0.3 * 650
+    assert m["per_km_year_eur"] == round(0.18 * (300 + 0.3 * 650), 2)
+
+
+def test_cost_sends_a_crew_when_the_image_does_not_pay():
+    m = cost_model(18, image_eur=900, visit_eur=650, q=0.7)
+    assert not m["image_first"] and m["per_finding_eur"] == 650
+    assert m["per_100km_year_eur"] == 18 * 650

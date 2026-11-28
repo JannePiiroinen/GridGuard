@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cost · GridGuard</title>
+  <link rel="stylesheet" href="common.css">
+  <style>
+    body { height: auto; min-height: 100vh; }
+    .crumbs { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    .crumbs a { color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+    .page { max-width: 1100px; width: 100%; margin: 0 auto; padding: 24px 20px 40px; display: flex; flex-direction: column; gap: 20px; }
+    h1 { margin: 0; font-size: 26px; }
+    .lead { margin: 0; color: var(--muted); max-width: 760px; }
+    .row { display: flex; flex-wrap: wrap; gap: 20px; }
+    .box { flex: 1 1 340px; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .box.wide { flex: 2 1 480px; }
+    h2 { margin: 0; font-size: 12px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+    form { display: flex; flex-direction: column; gap: 14px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+    label .hint { font-size: 12px; color: var(--muted); }
+    input, select { min-height: 40px; border-radius: 8px; border: 1px solid var(--line); padding: 0 10px; font: inherit; color: var(--text); background: var(--panel); }
+    .big { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .fig { padding: 12px 14px; border-radius: 8px; background: var(--bg); }
+    .fig .label { font-size: 12px; color: var(--muted); }
+    .fig .value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .fig.main { background: #fdecee; border: 1px solid #f2b8bc; }
+    .fig.main .value { color: var(--unexplained); }
+    .path { margin: 0; font-size: 15px; }
+    .note { margin: 0; font-size: 12px; color: var(--muted); }
+    .error { color: var(--bad); font-size: 13px; margin: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2 L25 7 V14 C25 20 20 24.5 14 26 C8 24.5 3 20 3 14 V7 Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 17 L12 11 L16 15 L20 9" fill="none" stroke="#D4121E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      GridGuard
+    </div>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="./"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Morning list</a>
+      <span class="muted">/</span><span>Cost</span>
+    </nav>
+    <div class="spacer"></div>
+    <span class="sim-badge" title="Every input is an estimate until the operator gives its own">ESTIMATES</span>
+  </header>
+
+  <div class="page">
+    <div>
+      <h1>What watching the line costs</h1>
+      <p class="lead">The free satellites screen every span and the open registers explain most of what changes, at no cost. What is left reaches a person, and each of those costs either a paid image or a crew. Change the inputs to see the cost per kilometre and year.</p>
+    </div>
+
+    <div class="row">
+      <section class="box">
+        <h2>Inputs</h2>
+        <form id="form" novalidate>
+          <label>Readiness level<select id="level"><option value="normal">Normal conditions</option><option value="disturbance">Disturbance</option><option value="exceptional">Exceptional conditions</option></select>
+            <span class="hint">Prices come from the level's parameters.</span></label>
+          <label>Findings that reach a person, per 100 km a year<input id="findings" type="number" min="0" step="1">
+            <span class="hint">18 is the ordinary year on the demo line (decision P8).</span></label>
+          <label>Paid image (€)<input id="image" type="number" min="0" step="50"></label>
+          <label>Crew visit (€)<input id="visit" type="number" min="0" step="50"></label>
+          <label>Share an image settles<input id="q" type="number" min="0" max="1" step="0.05">
+            <span class="hint">q of the imagery rule: an assumption until images are compared with visits.</span></label>
+          <label>Grid length (km)<input id="grid" type="number" min="1" step="100"></label>
+        </form>
+      </section>
+
+      <section class="box wide" aria-live="polite">
+        <h2>Result</h2>
+        <div class="big">
+          <div class="fig main"><div class="label">Per km a year</div><div class="value" id="per-km">–</div></div>
+          <div class="fig"><div class="label">Per finding</div><div class="value" id="per-finding">–</div></div>
+          <div class="fig"><div class="label" id="line-label">Demo line a year</div><div class="value" id="line">–</div></div>
+          <div class="fig"><div class="label" id="grid-label">Whole grid a year</div><div class="value" id="grid-total">–</div></div>
+        </div>
+        <p class="path" id="path"></p>
+        <p class="note" id="how"></p>
+        <p class="error" id="error" hidden></p>
+      </section>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    const API_URL = (window.GRIDGUARD_CONFIG && window.GRIDGUARD_CONFIG.apiUrl) || "http://localhost:8000";
+    const $ = (id) => document.getElementById(id);
+    const eur = (v) => `${Math.round(v).toLocaleString("en-GB")} €`;
+    let first = true, timer = null;
+
+    async function compute() {
+      const p = new URLSearchParams({ level: $("level").value });
+      if (!first) {
+        for (const [id, key] of [["findings", "findings_per_100km_year"], ["image", "image_eur"], ["visit", "visit_eur"], ["q", "image_settles_share"], ["grid", "grid_km"]]) {
+          if ($(id).value !== "") p.set(key, $(id).value);
+        }
+      }
+      try {
+        const res = await fetch(`${API_URL}/cost?${p}`, { signal: AbortSignal.timeout(8000) });
+        const d = await res.json();
+        if (!res.ok) throw new Error(Array.isArray(d.detail) ? "Check the inputs." : d.detail);
+        $("error").hidden = true;
+        $("per-km").textContent = eur(d.per_km_year_eur);
+        $("per-finding").textContent = eur(d.per_finding_eur);
+        $("line").textContent = eur(d.line_year_eur);
+        $("line-label").textContent = `Demo line (${d.line_km.toFixed(0)} km) a year`;
+        $("grid-total").textContent = eur(d.grid_year_eur);
+        $("grid-label").textContent = `Whole grid (${Math.round(d.grid_km).toLocaleString("en-GB")} km) a year`;
+        const i = d.inputs;
+        $("path").textContent = d.image_first
+          ? `Each finding: a paid image first (${eur(i.image_eur.value)}), then a crew for the ${Math.round((1 - i.image_settles_share.value) * 100)}% the image does not settle.`
+          : `Each finding: a crew (${eur(i.visit_eur.value)}). An image would cost more than the ${Math.round(i.image_settles_share.value * 100)}% of visits it saves.`;
+        $("how").textContent = d.how;
+        if (first) {
+          $("findings").value = i.findings_per_100km_year.value; $("image").value = i.image_eur.value;
+          $("visit").value = i.visit_eur.value; $("q").value = i.image_settles_share.value; $("grid").value = d.grid_km;
+          first = false;
+        }
+      } catch (e) {
+        $("error").textContent = e.message || "No connection to the service.";
+        $("error").hidden = false;
+      }
+    }
+    $("level").addEventListener("change", () => { first = true; compute(); });
+    $("form").addEventListener("input", (e) => { if (e.target.id !== "level") { clearTimeout(timer); timer = setTimeout(compute, 250); } });
+    (async () => {
+      try { const r = await (await fetch(`${API_URL}/readiness`)).json(); $("level").value = r.level; } catch {}
+      compute();
+    })();
+  </script>
+</body>
+</html>

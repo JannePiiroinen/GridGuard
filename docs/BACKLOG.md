@@ -46,5 +46,3 @@ Order decided by Petri on 28.11. (decision T40): continuous monitoring first, th
 | Code | Task | Why / notes |
 |---|---|---|
 | J-2 | The crisis moment's control room: `GET /log/verify` with a verify button that shows the chain checked on stage, the Kinéis alert's state from `outbound`, and a rehearsed isolated run (network cable out: morning list, reasoning and phone keep working). | Decision T31, after Saturday's 13:00 gate. `GET /health` already gives `mode`, `alert` and `ledger_head`. |
-| J-3 | `POST /readiness` (a person sets the level with a reason, chained) and the queues' `?level=` preview. | Contract; T12. |
-| J-4 | `GET /cost`, `GET /stats/explained` and the cost calculator view. | Contract; the numbers come from the engine's run. |

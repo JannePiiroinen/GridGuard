@@ -10,9 +10,13 @@ there.
 The hosted demo's web files went out without a Cache-Control header. Cloudflare then kept `autodemo.js` and `config.js`
 at its edge (a HIT 45 minutes old) and told browsers to keep them four hours. After the redeploy of PR 66 the server
 answered with the new autodemo and `#66`, while the public address still served the old script and showed `#62`.
-**Rule:** the hosted proxy sends `Cache-Control: no-cache` for the control room's files (an ETag makes the check
-cheap), and after a redeploy the public address is checked, not only the server: the version in `config.js` and one
-string of the changed file.
+The origin's `no-cache` alone stopped the edge (it then revalidated every request) but not the browsers: the zone's
+Browser Cache TTL still rewrote the header to `max-age=14400`. A Cloudflare cache rule for the demo's host, every
+path but `/api/`, with the browser TTL set to respect the origin, passed `no-cache` through (checked 28.11. about
+16:40; the API stays dynamic). **Rule:** the hosted proxy sends `Cache-Control: no-cache` for the control room's
+files (an ETag makes the check cheap), the CDN is set to pass it to browsers, and after a redeploy the public address
+is checked, not only the server: the version in `config.js`, one string of the changed file and the
+`cache-control` a browser receives.
 
 ## A name looked up before it existed stays missing for the resolver's negative time (28.11.2026)
 

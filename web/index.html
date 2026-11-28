@@ -63,6 +63,7 @@
     .btn-plain, .btn-strong { min-height: 40px; padding: 0 16px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
     .btn-plain { border: 1px solid var(--line); background: var(--panel); color: var(--text); }
     .btn-strong { border: none; background: var(--unexplained); color: #ffffff; }
+    .pill.back { align-self: flex-start; background: #fdecee; border-color: var(--unexplained); color: var(--unexplained); font-weight: 700; font-size: 12px; }
     .pill.decided { background: #e6f4ec; border-color: #9fd3b4; color: #1d6b40; font-weight: 600; }
     .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
@@ -250,7 +251,7 @@
         ["Explained", n.explained, "explained"],
         ["Unexplained", n.unexplained, "unexplained"],
         ["Unchecked", n.unchecked, "unchecked"],
-        ["Dismissed: nothing there", [...latest.values()].filter((e) => e.latest_action === "dismiss").length, ""],
+        ["Dismissed: nothing there", [...latest.values()].filter((e) => e.latest_action === "dismiss" && !e.changed_since_dismissed).length, ""],
       ];
       $("funnel").innerHTML = rows.map(([label, count, cls]) =>
         `<div class="${cls}" style="--w:${(count / total) * 100}%"><span>${label}</span><b class="mono">${count}</b></div>`
@@ -277,6 +278,7 @@
             <b class="mono">${esc(e.span_id)}</b>
             ${e.simulated ? '<span class="sim">SIMULATED</span>' : ""}
           </span>
+          ${e.changed_since_dismissed ? `<span class="pill back">Changed since you dismissed it</span>` : ""}
           <span>${esc(e.reason)}</span>
           <span class="card-meta">
             ${e.recommended_action ? `<span class="pill">${esc(ACTION_TEXT[e.recommended_action] || e.recommended_action)} · ${fmtEur(e.price_eur)}</span>` : ""}

@@ -141,8 +141,15 @@ EVENT_SQL = """
 """
 
 
+def changed_since_dismissed(row: dict) -> bool:
+    """A person dismissed the finding, and the engine has seen the change begin again after that."""
+    return (row.get("latest_action") == "dismiss" and row.get("first_seen_at") is not None
+            and row.get("latest_action_at") is not None and row["first_seen_at"] > row["latest_action_at"])
+
+
 def event_json(row: dict) -> dict:
     out = {key: json_value(value) for key, value in row.items()}
+    out["changed_since_dismissed"] = changed_since_dismissed(row)
     out["reason"] = event_reason(row["state"], row["exp_kind"], row["explanation_rejected"] or [])
     costs = row["action_costs"] or {}
     chosen = costs.get(row["recommended_action"]) if row["recommended_action"] else None
@@ -206,8 +213,12 @@ def queue_list(name: str, level: str | None = None) -> list[dict]:
         raise HTTPException(status_code=400, detail=f"level must be one of {', '.join(LEVELS)}")
     level = level or current_level()
     # A finding a person dismissed ("nothing there") leaves the queue; it stays in /events and the log.
+    # It comes back when the engine has seen the change begin again after the dismissal (Petri, 28.11.):
+    # first_seen_at later than the dismissal, marked "changed since you dismissed it".
     rows = query(
-        EVENT_SQL + f" WHERE e.queue = %(queue)s AND la.action IS DISTINCT FROM 'dismiss' ORDER BY {QUEUE_ORDER[name]}",
+        EVENT_SQL + f""" WHERE e.queue = %(queue)s
+              AND (la.action IS DISTINCT FROM 'dismiss' OR e.first_seen_at > la.set_at)
+            ORDER BY {QUEUE_ORDER[name]}""",
         {"queue": name},
     )
     cap_rows = query(f"SELECT capacity_{name} AS capacity FROM cost_params WHERE level = %(level)s", {"level": level})

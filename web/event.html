@@ -66,6 +66,7 @@
     @media (max-width: 560px) { .decide { grid-template-columns: 1fr; } }
     .decision { padding: 12px 14px; border-radius: var(--radius); background: #e6f4ec; border: 1px solid #9fd3b4;
       color: #1d6b40; font-size: 14px; }
+    .decision.back { background: #fdecee; border-color: var(--unexplained); color: var(--unexplained); }
     .decision.none { background: var(--bg); border-color: var(--line); color: var(--muted); }
     .history { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
     .form-error { color: var(--bad); font-size: 13px; margin: 0; }
@@ -253,6 +254,7 @@
       const s = String(source || "");
       const beside = s.endsWith("-beside") ? " (strip beside the corridor)" : "";
       if (s.startsWith("sentinel-2-l2a:per-scene")) return { name: `Sentinel-2, each clear scene${beside}`, unit: "spreads", mission: "Sentinel-2" };
+      if (s.startsWith("sentinel-1-grd:row-metal-watch")) return { name: "More metal in the right-of-way (radar watch)", unit: "bright pixels", mission: "Sentinel-1" };
       if (s.startsWith("sentinel-1-grd:row-bright-objects")) return { name: "Metal objects in the right-of-way (radar)", unit: "bright pixels", mission: "Sentinel-1" };
       if (s.startsWith("sentinel-2-l2a:row-bare-ground")) return { name: "State of the right-of-way (bare ground in the corridor)", unit: "share", mission: "Sentinel-2" };
       if (s.startsWith("sentinel-2-l2a:bare-ground")) return { name: "Sentinel-2 bare ground (summer)", unit: "", mission: "Sentinel-2" };
@@ -450,6 +452,11 @@
         ? `<b>${esc(ACTION_DONE[latest.action] || latest.action)}</b> by ${esc(latest.set_by)} at ${fmtTime(latest.set_at)}`
           + `${latest.reason ? `: ${esc(latest.reason)}` : ""}${latest.ledger_seq ? ` · ledger #${esc(latest.ledger_seq)}` : ""}${sim(latest.simulated)}`
         : "No decision yet.";
+      if (e.changed_since_dismissed) {
+        $("decision").className = "decision back";
+        $("decision").innerHTML = `<b>Changed since you dismissed it.</b> ${esc(latest.set_by)} dismissed it at ${fmtTime(latest.set_at)}`
+          + `${latest.reason ? ` ("${esc(latest.reason)}")` : ""}; the change began again at ${fmtTime(e.first_seen_at)}, so it is back in the queue.`;
+      }
       $("history").innerHTML = d.actions.slice(1).map((a) =>
         `<li>Earlier: ${esc(ACTION_DONE[a.action] || a.action)} by ${esc(a.set_by)} at ${fmtTime(a.set_at)}${a.ledger_seq ? ` · ledger #${esc(a.ledger_seq)}` : ""}</li>`).join("");
     }

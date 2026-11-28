@@ -10,6 +10,7 @@ from pathlib import Path
 from shapely.geometry import LineString
 
 from . import grid, sources
+from .runlog import recorded
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository root
 RAW = ROOT / "data" / "raw"
@@ -61,6 +62,7 @@ def merged_line(osm: dict, way_ids: list[int]) -> tuple[LineString, list[int], d
     return merged, nodes, tags
 
 
+@recorded("gg-grid")
 def grid_main() -> None:
     """gg-grid: the demo area's lines, towers and spans from MML and OSM, written to DATABASE_URL if set."""
     area = demo_area()
@@ -113,6 +115,7 @@ def grid_main() -> None:
                       "written_to_database": bool(url)}, indent=2))
 
 
+@recorded("gg-layers")
 def layers_main() -> None:
     """gg-layers s2 | s1-fetch: the change layers for the spans in DATABASE_URL."""
     import argparse
@@ -1247,6 +1250,7 @@ def images_main(url: str, client, before: int, after: int) -> None:
                       "processing_units_spent": round(client.pu_spent, 2), "events": per_event}, indent=2))
 
 
+@recorded("gg-events")
 def events_main() -> None:
     """gg-events: events from the observations and the explainers, written in place to DATABASE_URL (P-10, P-4)."""
     import argparse
@@ -1506,6 +1510,7 @@ def events_main() -> None:
     }, indent=2))
 
 
+@recorded("gg-explainers")
 def explainers_main() -> None:
     """gg-explainers: the forest-use declarations near the line and the simulated work list, written in place (P-4)."""
     from datetime import date, datetime, timezone
@@ -1610,6 +1615,7 @@ def explainers_main() -> None:
     }, indent=2))
 
 
+@recorded("gg-terrain")
 def terrain_main() -> None:
     """gg-terrain: each span's water, wet ground, walk from a car road and visit cost, written to the span (P-3)."""
     import statistics as st

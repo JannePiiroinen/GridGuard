@@ -42,8 +42,12 @@ cp .env.example .env
 Set `POSTGRES_PASSWORD` in `.env` (and the same password in `DATABASE_URL`), then:
 
 ```bash
-docker compose up --build
+GG_VERSION="$(scripts/gg-version)" docker compose up -d --build
 ```
+
+`scripts/gg-version` prints the checkout's version (`#55 1a2b3c4`: the pull request that made the commit on `main`, and
+the commit); every screen shows it under the GridGuard name beside the version of the engine run that wrote the data
+(decision T46). Without `GG_VERSION` the screens say `unknown`.
 
 | Service | Address | What |
 |---|---|---|

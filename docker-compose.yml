@@ -40,6 +40,8 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       HEALTH_PROBE_HOST: ${HEALTH_PROBE_HOST:-}
       ICEYE_MOCK_SPEEDUP: ${ICEYE_MOCK_SPEEDUP:-60}
+      # The code's version on every screen (T46): GG_VERSION="$(scripts/gg-version)" docker compose up -d --build
+      GG_VERSION: ${GG_VERSION:-unknown}
     depends_on:
       db:
         condition: service_healthy
@@ -53,6 +55,7 @@ services:
     image: gridguard-web:dev
     environment:
       API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:8000}
+      GG_VERSION: ${GG_VERSION:-unknown}
     depends_on:
       - api
     ports:

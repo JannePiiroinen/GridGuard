@@ -1,0 +1,12 @@
+#!/bin/sh
+# Prints the version of this checkout as every GridGuard screen shows it (decision T46): the pull request
+# that made the current commit on main, then the commit, with -dirty when a tracked file has uncommitted
+# changes. Examples: "#55 1a2b3c4", "1a2b3c4-dirty" (a branch before its merge has no number yet).
+#
+#   GG_VERSION="$(scripts/gg-version)" docker compose up -d --build
+set -eu
+cd "$(dirname "$0")/.."
+sha=$(git rev-parse --short=7 HEAD)
+pr=$(git log -1 --format=%s | sed -n 's/.*(#\([0-9][0-9]*\))$/#\1 /p')
+dirty=$(git status --porcelain --untracked-files=no | head -c 1)
+printf '%s%s%s\n' "$pr" "$sha" "${dirty:+-dirty}"

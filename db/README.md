@@ -8,6 +8,9 @@ The schema of `docs/architecture.md` (decision T35) as plain SQL migrations, app
 | `migrations/002_ledger.sql` | The tamper-evident chain: `ledger_append`, `ledger_verify`, the triggers | Petri |
 | `migrations/003_event_image.sql` | An event's before and after images for the control room (T36) | Petri |
 | `migrations/004_action.sql` | The control room's actions, append-only and chained (T36) | Janne |
+| `migrations/005_continuous.sql` | Continuous monitoring: an event's per-pass fields, a dismissal with a reason, the image kinds (T40) | Petri |
+| `migrations/006_image_order.sql` | ICEYE orders through the mock adapter (P-18) | Janne |
+| `migrations/007_engine_run.sql` | The engine's run log: which code wrote the data, and when (T46) | Petri |
 | `seed/` | Seed rows for the UI before the engine has run | Janne |
 | `tests/` | Database tests | both |
 | `test.sh` | Applies the migrations to a throwaway container and runs the tests | both |
@@ -17,6 +20,10 @@ The schema of `docs/architecture.md` (decision T35) as plain SQL migrations, app
 - **Compose:** mount `db/migrations` as `/docker-entrypoint-initdb.d` in the database container. The
   image runs the files once, in order, on an empty data volume; after a schema change, remove the
   volume to start over.
+- **A new migration on an existing database:** apply the one file instead of starting over, for example
+  `docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/migrations/007_engine_run.sql`
+  (add `-p <project>` after `docker compose` for a stack started under another project name). Each file can run
+  once; 007 can run again.
 - **Tests:** `db/test.sh` (Docker needed). `DB_TEST_IMAGE` selects the image; the default is the
   multi-arch `imresamu/postgis:17-3.6`. The tests should also pass on the Compose image.
 

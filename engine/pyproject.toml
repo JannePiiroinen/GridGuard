@@ -21,6 +21,7 @@ gg-events = "ggengine.cli:events_main"
 gg-terrain = "ggengine.cli:terrain_main"
 gg-explainers = "ggengine.cli:explainers_main"
 gg-coverage = "ggengine.coverage:main"
+gg-views = "ggengine.views:main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

@@ -8,7 +8,7 @@ import json
 import os
 import socket
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -125,7 +125,8 @@ EVENT_SQL = """
            s.criticality, s.criticality_simulated, s.next_free_pass_at, s.next_free_pass_mission,
            o.source AS obs_source, o.t_end AS obs_t_end, o.magnitude, o.area_m2,
            round((extract(epoch FROM now() - o.t_end) / 3600)::numeric, 1) AS data_age_h,
-           la.action AS latest_action, la.set_by AS latest_action_by, la.set_at AS latest_action_at
+           la.action AS latest_action, la.set_by AS latest_action_by, la.set_at AS latest_action_at,
+           lo.order_id AS latest_order_id
     FROM event e
     JOIN span s USING (span_id)
     LEFT JOIN observation o ON o.obs_id = e.obs_id
@@ -134,6 +135,9 @@ EVENT_SQL = """
         SELECT a.action, a.set_by, a.set_at FROM action a
         WHERE a.event_id = e.event_id ORDER BY a.set_at DESC, a.action_id DESC LIMIT 1
     ) la ON true
+    LEFT JOIN LATERAL (
+        SELECT o.order_id FROM image_order o WHERE o.event_id = e.event_id ORDER BY o.created_at DESC, o.order_id DESC LIMIT 1
+    ) lo ON true
 """
 
 
@@ -357,6 +361,7 @@ def event_detail(event_id: int) -> dict:
         "explainers": [{k: json_value(v) for k, v in x.items()} for x in explainers],
         "field_reports": [{k: json_value(v) for k, v in r.items()} for r in reports],
         "actions": [{k: json_value(v) for k, v in r.items()} for r in actions],
+        "image_orders": get_image_orders(event_id),
         "sources": [{k: json_value(v) for k, v in r.items()} for r in sources],
         "images": [
             {**{k: json_value(v) for k, v in r.items()},
@@ -411,6 +416,135 @@ def post_action(event_id: int, body: ActionIn) -> dict:
     except psycopg.OperationalError:
         raise HTTPException(status_code=503, detail="database unavailable") from None
     return {**{k: json_value(v) for k, v in row.items()}, "ledger_seq": seq["seq"] if seq else None}
+
+
+# ---- Paid images: the ICEYE mock adapter (backlog P-18) -------------------------------------------
+
+# ICEYE's tiers from architecture.md ("How a paid ICEYE image is ordered"): approval after about 20 min;
+# COMMERCIAL acquires in a window of at least 24 h whose target is fixed at least 12 h ahead and delivers 3 h
+# after the acquisition; Tactical Access needs a subscription. The event's action_costs may carry the
+# engine's own numbers for the tier (approval_min, earliest_h, window_h, delivery_h); these are the fallback.
+ICEYE_DEFAULTS = {"approval_min": 20.0, "earliest_h": 12.0, "window_h": 24.0, "delivery_h": 3.0}
+ICEYE_SPEEDUP = float(os.environ.get("ICEYE_MOCK_SPEEDUP", "60") or 60)
+TACTICAL_REJECTION = "No Tactical Access subscription: the operator or an authority would need one with ICEYE."
+
+
+def order_status(row: dict, now: datetime) -> dict:
+    """The order's state at `now` from its plan: created, then active or rejected, then fulfilled."""
+    elapsed = (now - row["created_at"]).total_seconds()
+    steps = [("created", 0.0)]
+    if row["outcome"] == "rejected":
+        steps.append(("rejected", row["approve_after_s"]))
+    else:
+        steps += [("active", row["approve_after_s"]), ("acquired", row["acquire_after_s"]),
+                  ("fulfilled", row["deliver_after_s"])]
+    status = "created"
+    timeline = []
+    for name, after in steps:
+        at = row["created_at"].timestamp() + after
+        reached = elapsed >= after
+        if reached:
+            status = name
+        timeline.append({"step": name, "at": datetime.fromtimestamp(at, tz=row["created_at"].tzinfo).isoformat(),
+                         "reached": reached})
+    # "acquired" is a step on the way, not one of ICEYE's task states: the task stays ACTIVE until FULFILLED.
+    api_status = "active" if status == "acquired" else status
+    return {"status": api_status, "imaged": status in ("acquired", "fulfilled"), "timeline": timeline}
+
+
+ORDER_SQL = """
+    SELECT o.order_id, o.event_id, o.action_id, o.tier, o.provider, o.radius_m, o.created_at, o.speedup,
+           o.approve_after_s, o.acquire_after_s, o.deliver_after_s, o.window_start, o.window_end,
+           o.outcome, o.rejected_reason, o.simulated, a.set_by, l.seq AS ledger_seq
+    FROM image_order o
+    JOIN action a ON a.action_id = o.action_id
+    LEFT JOIN ledger l ON l.kind = 'action' AND l.ref_id = o.action_id::text
+"""
+
+
+def order_json(row: dict, now: datetime) -> dict:
+    out = {k: json_value(v) for k, v in row.items()}
+    out.update(order_status(row, now))
+    return out
+
+
+class ImageOrderIn(BaseModel):
+    tier: Literal["commercial", "tactical_access"]
+    set_by: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    reason: str | None = Field(None, max_length=2000)
+
+
+@app.post("/events/{event_id}/image-orders", status_code=201)
+def post_image_order(event_id: int, body: ImageOrderIn) -> dict:
+    """Order a paid image for an event through the mock adapter: an `order_image` action (chained in the
+    ledger) and an order whose state follows ICEYE's state machine on an accelerated clock, simulated."""
+    try:
+        with connect() as conn:
+            with conn.transaction():
+                ev = conn.execute(
+                    """
+                    SELECT e.simulated, e.action_costs, ST_LineInterpolatePoint(s.geom, 0.5) AS target,
+                           greatest(250, round(ST_Length(s.geom) / 2 + 100))::integer AS radius_m
+                    FROM event e JOIN span s USING (span_id) WHERE e.event_id = %(id)s
+                    """,
+                    {"id": event_id},
+                ).fetchone()
+                if not ev:
+                    raise HTTPException(status_code=404, detail="no such event")
+                costs = ev["action_costs"] or {}
+                tier_costs = costs.get("image" if body.tier == "commercial" else "image_urgent") or {}
+                p = {k: float(tier_costs.get(k) or v) for k, v in ICEYE_DEFAULTS.items()}
+                approve_s = p["approval_min"] * 60 / ICEYE_SPEEDUP
+                if body.tier == "tactical_access" and not tier_costs.get("available", False):
+                    outcome, reason, acquire_s, deliver_s, w0, w1 = "rejected", TACTICAL_REJECTION, None, None, None, None
+                else:
+                    outcome, reason = "active", None
+                    # Acquisition in the middle of the window, which opens at the earliest commitment time.
+                    acquire_h = p["earliest_h"] + p["window_h"] / 2
+                    acquire_s = acquire_h * 3600 / ICEYE_SPEEDUP
+                    deliver_s = acquire_s + p["delivery_h"] * 3600 / ICEYE_SPEEDUP
+                    w0, w1 = p["earliest_h"], p["earliest_h"] + p["window_h"]
+                action = conn.execute(
+                    """
+                    INSERT INTO action (event_id, action, set_by, reason, level, simulated)
+                    VALUES (%(id)s, 'order_image', %(by)s, %(reason)s,
+                            coalesce((SELECT level FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1), 'normal'),
+                            %(sim)s)
+                    RETURNING action_id
+                    """,
+                    {"id": event_id, "by": body.set_by.strip(),
+                     "reason": (body.reason or "").strip() or f"ICEYE {body.tier.replace('_', ' ')} image ordered",
+                     "sim": ev["simulated"]},
+                ).fetchone()
+                row = conn.execute(
+                    """
+                    INSERT INTO image_order (event_id, action_id, tier, target, radius_m, speedup, approve_after_s,
+                                             acquire_after_s, deliver_after_s, window_start, window_end, outcome,
+                                             rejected_reason)
+                    VALUES (%(id)s, %(action)s, %(tier)s, %(target)s, %(radius)s, %(speedup)s, %(approve)s,
+                            %(acquire)s, %(deliver)s,
+                            CASE WHEN %(w0)s::float IS NULL THEN NULL ELSE now() + make_interval(secs => %(w0)s::float * 3600) END,
+                            CASE WHEN %(w1)s::float IS NULL THEN NULL ELSE now() + make_interval(secs => %(w1)s::float * 3600) END,
+                            %(outcome)s, %(reason)s)
+                    RETURNING order_id
+                    """,
+                    {"id": event_id, "action": action["action_id"], "tier": body.tier, "target": ev["target"],
+                     "radius": ev["radius_m"], "speedup": ICEYE_SPEEDUP, "approve": approve_s, "acquire": acquire_s,
+                     "deliver": deliver_s, "w0": w0, "w1": w1, "outcome": outcome, "reason": reason},
+                ).fetchone()
+                full = conn.execute(ORDER_SQL + " WHERE o.order_id = %(o)s", {"o": row["order_id"]}).fetchone()
+                now = conn.execute("SELECT now() AS now").fetchone()["now"]
+    except psycopg.OperationalError:
+        raise HTTPException(status_code=503, detail="database unavailable") from None
+    return order_json(full, now)
+
+
+@app.get("/events/{event_id}/image-orders")
+def get_image_orders(event_id: int) -> list[dict]:
+    """The event's image orders, newest first, each with its state now."""
+    rows = query(ORDER_SQL + " WHERE o.event_id = %(id)s ORDER BY o.created_at DESC, o.order_id DESC", {"id": event_id})
+    now = datetime.now(tz=rows[0]["created_at"].tzinfo) if rows else None
+    return [order_json(r, now) for r in rows]
 
 
 # ---- The field ---------------------------------------------------------------------------------

@@ -294,8 +294,9 @@
     function freePill(e) {
       const free = (e.action_costs || {}).wait_free;
       if (!e.next_free_pass_at && !free) return "";
-      const when = e.next_free_pass_at ? `${esc(e.next_free_pass_mission || "")} ${shortTime(e.next_free_pass_at)}` : "";
-      const known = free && free.delay_h != null ? `result in ${fmtHours(free.delay_h)}` : "";
+      const hours = e.next_free_pass_at ? Math.max(0, Math.round((new Date(e.next_free_pass_at) - Date.now()) / 36e5)) : null;
+      const when = e.next_free_pass_at ? `in ${hours} h (${esc(e.next_free_pass_mission || "")} ${shortTime(e.next_free_pass_at)})` : "";
+      const known = free && free.delay_h != null ? `result in ${Math.round(free.delay_h)} h` : "";
       return `<span class="pill">Next free pass ${when}${when && known ? " · " : ""}${known}</span>`;
     }
     // Beside it, the fastest paid check with its price.

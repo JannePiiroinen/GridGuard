@@ -204,6 +204,18 @@ and each session writes only under its own.
 
 ### Janne
 
+- The readiness level (J-3): `POST /readiness` (who and why required, chained); `GET /readiness` gives each
+  level's parameters from `cost_params`; the queues take `?level=` and say for each item whether it fits
+  that level's weekly capacity (the preview shows the capacity cut; the engine re-scores under a level only
+  once a person sets it). The control room's readiness chip opens a dialog with the three levels; the side
+  panel previews the queues at each level with the capacity line drawn.
+- The ICEYE mock adapter (P-18, announced as a contract change under T41): `db/migrations/006_image_order.sql`,
+  `POST` and `GET /events/{id}/image-orders`. An order writes an `order_image` action (chained) and a plan
+  from ICEYE's published tiers (approval about 20 min, imaging in a window of at least 24 h from 12 h ahead,
+  delivery 3 h after), accelerated 60x by default (`ICEYE_MOCK_SPEEDUP`) and simulated; the state is read
+  from the plan at the time asked. Tactical Access is rejected without a subscription. The reasoning shows
+  both tiers with their times, the order's timeline updating on its own, and the next free pass in hours
+  everywhere (T40). `db/tests/test_image_order.sql`; 39 API unit tests.
 - The seeds follow any demo line (Petri's switch to Fingrid's two 110 kV lines, #44): each case is
   keyed by its place on the original 131-span line and mapped onto the loaded spans in order; the seed
   decisions find their events by what they are (the hybrid case for a visit, the one whose declaration

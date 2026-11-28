@@ -84,6 +84,19 @@
 
     .ledger { margin: 0; font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); word-break: break-all; }
     .box.full { flex: 1 1 100%; }
+    .orders { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--bg); }
+    .order-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .tierchip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+    .status { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 4px; background: var(--panel-2); }
+    .status.s-active { background: #e6f2fb; color: #0b5c8e; }
+    .status.s-fulfilled { background: #e6f4ec; color: #1d6b40; }
+    .status.s-rejected { background: #fdecee; color: var(--unexplained); }
+    .steps { list-style: none; margin: 10px 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
+    .steps li { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+    .steps li .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); }
+    .steps li.done { color: var(--text); }
+    .steps li.done .dot { background: var(--ok); border-color: var(--ok); }
+    .steps li.bad .dot { background: var(--unexplained); border-color: var(--unexplained); }
     h3.minor { margin: 4px 0 0; font-size: 12px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); }
     .sources { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
     .sources li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg); }
@@ -192,6 +205,7 @@
           <label>Decided by<input id="decided-by" autocomplete="name" maxlength="80" placeholder="Your name"></label>
           <label>Why (optional)<input id="decided-why" maxlength="2000" placeholder="For the log"></label>
         </div>
+        <div class="orders" id="orders" hidden aria-live="polite"></div>
         <div class="options" id="options"></div>
         <p class="form-error" id="form-error" hidden></p>
         <p class="note" id="options-note"></p>
@@ -227,6 +241,8 @@
     const fmtHours = (h) => (h == null ? "–" : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`);
     const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–");
     const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
+    // Hours until a time, "in 43 h" (decision T40: the next free pass is said in hours everywhere).
+    const inHours = (iso) => { if (!iso) return "–"; const h = (new Date(iso) - Date.now()) / 36e5; return h <= 0 ? "now" : `in ${Math.round(h)} h`; };
     const fmtEur = (eur) => (eur == null ? "–" : eur === 0 ? "free" : `${Math.round(eur)} €`);
     const words = (s) => String(s ?? "").replaceAll("_", " ");
     const sim = (flag) => (flag ? ' <span class="sim">SIMULATED</span>' : "");
@@ -291,7 +307,7 @@
         ["First seen", e.first_seen_at ? fmtTime(e.first_seen_at) : "–"],
         ["Latest free pass", e.last_pass_at ? fmtTime(e.last_pass_at) : "–"],
         ["Passes agreeing", e.passes_agreeing != null ? `${e.passes_agreeing}` : "–"],
-        ["Next free pass", s.next_free_pass_at ? `${s.next_free_pass_mission || ""} ${fmtTime(s.next_free_pass_at)}` : "–"],
+        ["Next free pass", s.next_free_pass_at ? `${inHours(s.next_free_pass_at)} · ${s.next_free_pass_mission || ""}` : "–"],
       ];
       $("facts").innerHTML = facts.map(([label, value, hot]) =>
         `<div class="fact${hot ? " hot" : ""}"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join("");
@@ -380,7 +396,7 @@
     };
     const BUTTONS = {
       wait_free: [["wait_free", "Wait for the free look"]],
-      image: [["order_image", "Order the image"]],
+      image: [],
       visit: [["route", "Add to a planned route"], ["dispatch", "Send a crew now"]],
     };
     let current = null;
@@ -396,7 +412,8 @@
         const c = costs[key];
         const recommended = e.recommended_action === key;
         let delay = c && c.delay_h != null ? `known in ${fmtHours(c.delay_h)}` : "";
-        if (key === "wait_free" && s.next_free_pass_at) delay = `next pass ${esc(s.next_free_pass_mission || "")} ${fmtTime(s.next_free_pass_at)}, ${delay}`;
+        if (key === "wait_free" && s.next_free_pass_at) delay = `next free pass ${inHours(s.next_free_pass_at)} (${esc(s.next_free_pass_mission || "")} ${fmtTime(s.next_free_pass_at)}), ${delay}`;
+        if (key === "image") return imageOption(e, recommended);
         const buttons = BUTTONS[key].map(([action, text]) => `<button type="button" data-action="${action}">${text}</button>`).join("");
         return `<div class="option${recommended ? " recommended" : ""}">
           ${recommended ? '<span class="rec">Recommended</span>' : ""}
@@ -418,7 +435,8 @@
       $("options").querySelectorAll("button[data-action]").forEach((b) =>
         b.addEventListener("click", () => decide(b.dataset.action)));
 
-      const freeLook = s.next_free_pass_at ? `Next free look: ${esc(s.next_free_pass_mission)} ${fmtTime(s.next_free_pass_at)}.` :
+      renderOrders(d);
+      const freeLook = s.next_free_pass_at ? `Next free pass ${inHours(s.next_free_pass_at)}: ${esc(s.next_free_pass_mission)} ${fmtTime(s.next_free_pass_at)}.` :
         e.wait_free_until ? `Waiting for the free look until ${fmtTime(e.wait_free_until)}.` : "";
       $("options-note").innerHTML = e.state === "explained" ? "No action is needed: the change is explained."
         : e.recommended_action ? `${freeLook} Prices are estimates until the operator gives its own${sim(e.simulated)}. A person decides; every decision is kept in the log.`
@@ -432,6 +450,54 @@
         : "No decision yet.";
       $("history").innerHTML = d.actions.slice(1).map((a) =>
         `<li>Earlier: ${esc(ACTION_DONE[a.action] || a.action)} by ${esc(a.set_by)} at ${fmtTime(a.set_at)}${a.ledger_seq ? ` · ledger #${esc(a.ledger_seq)}` : ""}</li>`).join("");
+    }
+
+    // ---- The paid image: ICEYE's two tiers, and the order's state (mock adapter, backlog P-18) ----
+    const ICEYE = { approval_min: 20, earliest_h: 12, window_h: 24, delivery_h: 3 };
+    function imageOption(e, recommended) {
+      const costs = e.action_costs || {};
+      const c = { ...ICEYE, ...(costs.image || {}) };
+      const u = costs.image_urgent || { available: false, delay_h: 3 };
+      const total = c.delay_h != null ? c.delay_h : c.earliest_h + c.window_h + c.delivery_h;
+      return `<div class="option${recommended ? " recommended" : ""}">
+        ${recommended ? '<span class="rec">Recommended</span>' : ""}
+        <b>Order an image (ICEYE)</b><span class="price">${fmtEur(c.eur)}</span>
+        <span class="sub"><b>Check:</b> approval ≈ ${c.approval_min} min, imaged in a window of ${c.window_h} h from ${c.earliest_h} h ahead, delivered ${c.delivery_h} h after; known in about ${fmtHours(total)}.</span>
+        <div class="act"><button type="button" data-action="image:commercial">Order a check image</button></div>
+        <span class="sub"><b>Urgent (Tactical Access):</b> ${u.available ? `under ${fmtHours(u.delay_h)}` : `under 1 to 3 h, only with a Tactical Access subscription`}.</span>
+        <div class="act">${u.available ? '<button type="button" data-action="image:tactical_access">Order urgent</button>'
+          : '<button type="button" disabled aria-disabled="true">Needs a subscription</button>'}</div></div>`;
+    }
+
+    const STEP_TEXT = { created: "Ordered", active: "Accepted by ICEYE", rejected: "Rejected", acquired: "Imaged", fulfilled: "Delivered" };
+    let orderTimer = null;
+    function renderOrders(d) {
+      const box = $("orders");
+      const orders = d.image_orders || [];
+      box.hidden = !orders.length;
+      if (!orders.length) return;
+      const o = orders[0];
+      const steps = o.timeline.map((t) => `<li class="${t.reached ? "done" : ""}${t.step === "rejected" ? " bad" : ""}">
+          <span class="dot"></span><b>${esc(STEP_TEXT[t.step] || t.step)}</b>
+          <span class="muted">${t.reached ? "at" : "due"} ${new Date(t.at).toLocaleTimeString("en-GB")}</span></li>`).join("");
+      const win = o.window_start ? `ICEYE would image it between ${fmtTime(o.window_start)} and ${fmtTime(o.window_end)}.` : "";
+      box.innerHTML = `<div class="order-head"><b>Image order #${esc(o.order_id)}</b>
+          <span class="tierchip">${o.tier === "commercial" ? "Check" : "Urgent (Tactical Access)"}</span>
+          <span class="status s-${esc(o.status)}">${esc(o.status.toUpperCase())}</span>
+          <span class="sim">SIMULATED</span></div>
+        <ol class="steps">${steps}</ol>
+        <p class="note">${o.rejected_reason ? esc(o.rejected_reason) + " " : ""}${win}
+          Mock adapter with ICEYE's published states and times, accelerated ${esc(Math.round(o.speedup))}×: no image is ordered and none arrives in the demo.
+          Ordered by ${esc(o.set_by)}${o.ledger_seq ? `, ledger #${esc(o.ledger_seq)}` : ""}.</p>`;
+      clearTimeout(orderTimer);
+      if (o.status !== "fulfilled" && o.status !== "rejected") {
+        orderTimer = setTimeout(async () => {
+          try {
+            const r = await fetch(`${API_URL}/events/${d.event.event_id}/image-orders`, { signal: AbortSignal.timeout(5000) });
+            if (r.ok) { d.image_orders = await r.json(); renderOrders(d); }
+          } catch {}
+        }, 3000);
+      }
     }
 
     async function decide(action) {
@@ -454,10 +520,16 @@
       const buttons = $("options").querySelectorAll("button");
       buttons.forEach((b) => (b.disabled = true));
       try {
-        const res = await fetch(`${API_URL}/events/${current.event.event_id}/action`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(8000),
-          body: JSON.stringify({ action, set_by: by, reason: $("decided-why").value.trim() || null }),
-        });
+        const tier = action.startsWith("image:") ? action.slice(6) : null;
+        const res = tier
+          ? await fetch(`${API_URL}/events/${current.event.event_id}/image-orders`, {
+              method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(8000),
+              body: JSON.stringify({ tier, set_by: by, reason: $("decided-why").value.trim() || null }),
+            })
+          : await fetch(`${API_URL}/events/${current.event.event_id}/action`, {
+              method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(8000),
+              body: JSON.stringify({ action, set_by: by, reason: $("decided-why").value.trim() || null }),
+            });
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `The service answered ${res.status}.`);
         $("decided-why").value = "";
         const fresh = await fetch(`${API_URL}/events/${current.event.event_id}`, { signal: AbortSignal.timeout(8000) });

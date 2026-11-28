@@ -198,6 +198,7 @@ the line's code in the id (`S-HN-001`, `T-NR-065`, decision T43).
 | `readiness` | readiness_id, level (`normal`, `disturbance`, `exceptional`), set_by, set_at, reason |
 | `outbound` | out_id, ledger_seq, channel (`kineis`), payload_hex, sent_at, status (`queued`, `sent`, `failed`), simulated |
 | `action` | action_id, event_id, action (`route`, `order_image`, `dispatch`, `wait_free`, `dismiss`; a dismissal always has a reason, decision T38), set_by, set_at, reason, level (the readiness level it was decided under), simulated. Append-only: a changed mind is a new action, and the latest one counts |
+| `image_order` | order_id, event_id, action_id (the `order_image` action that chains it), tier (`commercial`, `tactical_access`), provider (`iceye`), target (a point in EPSG:3067), radius_m, created_at, speedup, approve_after_s, acquire_after_s, deliver_after_s (the plan, accelerated), window_start, window_end (the imaging window as ICEYE would set it), outcome (`active`, `rejected`), rejected_reason, simulated. Append-only; the state (`created`, `active`, `rejected`, `fulfilled`) is read from the plan at the time asked, so nothing runs in the background (backlog P-18) |
 | `ledger` | seq, kind (`event`, `field_report`, `readiness`, `outbound`, `action`), ref_id, payload (json), prev_hash, hash, created_at |
 
 - **One tamper-evident chain:** `ledger` replaces the separate `prev_hash` and `hash` of `event`,
@@ -227,6 +228,8 @@ the line's code in the id (`S-HN-001`, `T-NR-065`, decision T43).
 | `GET /events/{id}` | the reasoning: layers, explainers and why an explanation was rejected, p, score, data age, when the change was first seen, the latest free overpass and the passes that agree, the next free overpass and when its result is known, the options with their prices and delays |
 | `POST /events/{id}/action` | `route`, `order_image`, `dispatch`, `wait_free` or `dismiss` ("nothing there", the reason required), with who and why; appended to `action` and the ledger. The false alarm rate is counted from the dismissals |
 | `GET /tasks` | the field engineer's tasks: the events whose latest action is `route` or `dispatch`, each with only the place, the towers and what to check |
+| `POST /events/{id}/image-orders` | order a paid image through the mock adapter: `tier` (`commercial`, `tactical_access`), who and why; writes an `order_image` action and an `image_order`; Tactical Access is rejected unless the event's `action_costs.image_urgent.available` is true |
+| `GET /events/{id}/image-orders` | the event's orders, newest first, each with its state now and its timeline (`created`, `active` or `rejected`, `acquired`, `fulfilled`) |
 | `POST /reports` | a field confirmation (idempotent by `client_id`) |
 | `GET /log/verify` | the ledger's verification |
 | `GET /cost` | cost per km per year with the given parameters |

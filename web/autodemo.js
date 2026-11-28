@@ -23,6 +23,11 @@
   const hoursUntil = (iso) => Math.max(0, Math.round((new Date(iso) - Date.now()) / 36e5));
   const hours = (h) => `${Math.round(h)} h`;  // the next free look is said in hours everywhere (T40)
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // The short tour (`?tour=short`) for the pitch's video, under two minutes: the same steps, faster, and without the
+  // queue card, the finding's title, the other image kinds and the way back to the aerial photo. The hosted demo
+  // plays the long tour.
+  const SHORT = new URLSearchParams(location.search).get("tour") === "short";
+  const T = (long, short) => (SHORT ? short : long);
 
   async function get(path) {
     const res = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(10000) });
@@ -400,7 +405,7 @@
     const t = D.top, d = D.topDetail;
     const out = [];
 
-    out.push({ title: "The whole line, every free pass", ms: 9500,
+    out.push({ title: "The whole line, every free pass", ms: T(9500, 7000),
       caption: `GridGuard watches ${N(plural(D.lines.length, "line", "lines"))}: ${N(D.features.length)} spans, ${N(`${D.km.toFixed(0)} km`)}. `
         + `Every free Sentinel\u20111 pass is compared the moment it arrives`
         + (D.nextPass ? `; the next one is in ${N(`${hoursUntil(D.nextPass)} h`, "teal")}.` : "."),
@@ -411,10 +416,10 @@
         m.jumpTo({ center: [25.6, 64.6], zoom: 4.3 });
         await wait(700);
         if (!live(tok)) return;
-        m.fitBounds(boundsOf(D.features), { padding: PAD(), duration: 4500, essential: true });
+        m.fitBounds(boundsOf(D.features), { padding: PAD(), duration: T(4500, 3600), essential: true });
       } });
 
-    out.push({ title: "What the line shows now", ms: 9500,
+    out.push({ title: "What the line shows now", ms: T(9500, 6500),
       caption: `Right now ${N(plural(D.latest.size, "span", "spans"))} show a change. Open registers explain ${N(D.byState.explained, "teal")}`
         + (D.retired ? `, later passes no longer raise ${N(D.retired)}` : "")
         + `, and ${N(queued, "red")} reach a person.`,
@@ -430,7 +435,7 @@
           if (!live(tok)) return;
           rows.forEach((r) => r.classList.remove("ad-lit"));
           row.classList.add("ad-lit");
-          await wait(1500);
+          await wait(T(1500, 1200));
           if (!live(tok)) return;
         }
       } });
@@ -442,7 +447,7 @@
       const order = [...REGISTERS.map((r) => r.kind).filter((k) => count.has(k)), ...[...count.keys()].filter((k) => !REG[k])];
       const simulated = new Set(D.registers.features.filter((f) => f.properties.simulated).map((f) => f.properties.kind));
       const total = D.registers.features.length;
-      const INTRO = 3600, PER = 2900, OUTRO = 3400;
+      const INTRO = T(3600, 2800), PER = T(2900, 1900), OUTRO = T(3400, 2400);
       out.push({ title: "Every open register, on the map", ms: INTRO + order.length * PER + OUTRO,
         caption: `Each change is checked against the open registers: ${N(total.toLocaleString("en-GB"), "teal")} entries from `
           + `${N(plural(order.length, "register", "registers"))} along the lines, all of them open data.`,
@@ -452,16 +457,16 @@
           registersShow(null);
           const m = map();
           m.fitBounds(boundsOf(D.features), { padding: PAD(), duration: 900, essential: true });
-          await wait(1500);
+          await wait(T(1500, 1100));
           if (!live(tok)) return;
-          if (D.window) m.fitBounds(D.window, { padding: PAD(), duration: 2000, essential: true });
-          await wait(INTRO - 1500);
+          if (D.window) m.fitBounds(D.window, { padding: PAD(), duration: T(2000, 1600), essential: true });
+          await wait(INTRO - T(1500, 1100));
           for (const k of order) {
             if (!live(tok)) return;
             registersShow(k);
             const r = REG[k], n = count.get(k);
             say(`${swatch(k)}${N(n.toLocaleString("en-GB"))} ${register(k, n)} from ${r ? r.by : "an open register"}`
-              + `${simulated.has(k) ? SIM : ""}. ${r ? r.what : ""}`, tok);
+              + `${simulated.has(k) ? SIM : ""}.${r && !SHORT ? ` ${r.what}` : ""}`, tok);
             await wait(PER);
           }
           if (!live(tok)) return;
@@ -476,7 +481,7 @@
       const o = xd && xd.observation;
       const r = REG[e.exp_kind];
       const drawn = !!(x && x.geom && o && o.geom);
-      out.push({ title: "The known is explained away", ms: 10000,
+      out.push({ title: "The known is explained away", ms: T(10000, 8500),
         caption: drawn
           ? `Most change has a reason. A ${swatch(e.exp_kind)}${N(register(e.exp_kind), "teal")}${r ? ` from ${r.by}` : ""} covers this one: `
             + `the change (red) lies inside it, came after it and is the kind it declares. It never reaches a person.`
@@ -512,7 +517,7 @@
     }
 
     if (t) {
-      out.push({ title: "Only the residual reaches a person", ms: 8000,
+      if (!SHORT) out.push({ title: "Only the residual reaches a person", ms: 8000,
         caption: `A person sees only what no one can explain: ${N(plural(queued, "finding", "findings"), "red")}, each with its cheapest next step.`,
         async enter(tok) {
           await show("map", tok);
@@ -532,7 +537,7 @@
         : o && o.area_m2 ? ` (${N(`${(o.area_m2 / 10000).toFixed(2)} ha`)})` : "";
       const since = t.first_seen_at ? ` First seen ${N(day(t.first_seen_at))}` : "";
       const agree = t.passes_agreeing ? `, ${N(plural(t.passes_agreeing, "free pass", "free passes"))} agree.` : since ? "." : "";
-      out.push({ title: "One finding", ms: 8500,
+      if (!SHORT) out.push({ title: "One finding", ms: 8500,
         caption: `${N(t.span_id, "red")}: ${what}${extra}.${since}${agree}`,
         async enter(tok) {
           if (!(await show("event", tok, t.event_id))) return;
@@ -548,17 +553,21 @@
         const img = (k, role) => (d.images || []).find((i) => i.kind === k && i.role === role);
         const year = (i) => (i && i.taken_from ? new Date(i.taken_from).getFullYear() : null);
         const y0 = year(img(kinds[0], "before")), y1 = year(img(kinds[0], "after"));
-        const others = kinds.slice(1).filter((k) => k !== "orthophoto" && k !== "superres_sim");
+        const others = SHORT ? [] : kinds.slice(1).filter((k) => k !== "orthophoto" && k !== "superres_sim");
         const ortho = kinds.includes("orthophoto");
         const superres = kinds.includes("superres_sim");  // experimental and simulated (T58)
         // Where to look: the observed change with LOOK_M on either side of it, so what stands beside and under the
         // line is in view on any screen, a phone's too, and every kind of image shows the same window.
         const view = d.observation && d.observation.geom ? around(d.observation.geom, LOOK_M, LOOK_ALONG_M) : null;
         const seenBy = String((o && o.source) || "").startsWith("sentinel-1") ? "Sentinel-1 radar" : "Sentinel-2";
-        const LEAD = 1200, ORTHO = 5800, SWEEP = 900 + 4200 + 600 + 1600 + 700, OTHER = 1300, SR = 6200, END = 3600;
+        const LEAD = T(1200, 900), ORTHO = T(5800, 5200), OTHER = 1300, SR = T(6200, 5200), END = T(3600, 0);
+        const SW = SHORT ? [700, 3200, 400, 1200, 400] : [900, 4200, 600, 1600, 700];  // wait, sweep, wait, sweep back, wait
+        const SWEEP = SW.reduce((a, b) => a + b, 0);
         out.push({ title: "Look closer", ms: (ortho ? LEAD + ORTHO : 0) + SWEEP + others.length * OTHER + (superres ? SR : 0)
             + (ortho ? END : 0) + 400,
-          caption: ortho
+          caption: ortho && SHORT
+            ? `${N(t.span_id, "red")}: ${what}. MML's aerial photo shows what stands there; the red line marks what the free ${seenBy} saw. © Maanmittauslaitos`
+            : ortho
             ? `What stands there: MML's aerial photo, half a metre a pixel. The red line marks what the free ${seenBy} saw: ${what}. © Maanmittauslaitos`
             : y0 && y1
               ? `Before and after on the same ground: summer ${N(y0)} against summer ${N(y1)}. The line moves slowly across the site.`
@@ -592,11 +601,11 @@
                 ? `What every free pass compares: Sentinel-2, summer ${N(y0)} against summer ${N(y1)}, 10 m a pixel. The line moves slowly across the site.`
                 : `What every free pass compares, before and after on the same ground.`, tok);
             }
-            await wait(900);
-            if (!(await sweep(w, 0.78, 0.18, 4200, tok))) return;
-            await wait(600);
-            if (!(await sweep(w, 0.18, 0.5, 1600, tok))) return;
-            await wait(700);
+            await wait(SW[0]);
+            if (!(await sweep(w, 0.78, 0.18, SW[1], tok))) return;
+            await wait(SW[2]);
+            if (!(await sweep(w, 0.18, 0.5, SW[3], tok))) return;
+            await wait(SW[4]);
             if (!live(tok)) return;
             if (others.length) {
               say(`The same place processed ${N(plural(ways.length, "way", "ways"))}: ${esc(list)}.`, tok);
@@ -616,7 +625,7 @@
               await wait(SR);
               if (!live(tok)) return;
             }
-            if (ortho) {
+            if (ortho && END) {
               choose("orthophoto");
               frame(0);
               say(`Free data found it on its own; the aerial photo shows what is there. © Maanmittauslaitos`, tok);
@@ -634,7 +643,7 @@
         const missions = [...new Set(d.sources.map((x) => String(x.source))
           .map((s) => (s.startsWith("sentinel-1") ? "Sentinel-1" : s.startsWith("sentinel-2") ? "Sentinel-2" : null)).filter(Boolean))];
         const from = missions.length ? ` from ${missions.join(" and ")}` : "";
-        out.push({ title: "Every free source on the span", ms: 8500,
+        out.push({ title: "Every free source on the span", ms: T(8500, 6500),
           caption: `Every free measurement on this span${from}, side by side, each with its data age.`,
           async enter(tok) {
             if (!(await show("event", tok, t.event_id))) return;
@@ -676,7 +685,7 @@
             : permit
               ? `Checked against every register: ${listing} touch the span. A permit says the work is lawful, not that the operator agreed to it in its own right-of-way, so it never explains what is inside.`
               : `Checked against every register: ${listing} touch the span. Nothing covers the change, so a person looks.`;
-        out.push({ title: "Why no register explains it", ms: 9000, caption,
+        out.push({ title: "Why no register explains it", ms: T(9000, 7500), caption,
           async enter(tok) {
             if (!(await show("event", tok, t.event_id))) return;
             const box = fq("#why");
@@ -692,7 +701,7 @@
         if (c.visit) parts.push(`a crew${c.visit.delay_h != null ? ` in about ${N(hours(c.visit.delay_h))}` : ""}`);
         if (parts.length) {
           const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}` : parts[0];
-          const PICK = 1500, KNOWN = 5200;
+          const PICK = T(1500, 1000), KNOWN = T(5200, 5000);
           out.push({ title: "A person decides", ms: 600 + 3 * PICK + KNOWN + 400,
             caption: `${said.charAt(0).toUpperCase()}${said.slice(1)}. A person decides; nothing is paid before that.`,
             async enter(tok) {
@@ -736,7 +745,7 @@
       const wview = wd.observation.geom ? around(wd.observation.geom, LOOK_M, LOOK_M) : null;
       const hasOrtho = (wd.images || []).some((i) => i.kind === "orthophoto");
       const threshold = rule.min_new_m2 ? `at least ${N(`${rule.min_new_m2} m²`)} more, held on ${N(plural(rule.min_orbits, "orbit", "orbits"))}` : "a clear growth";
-      out.push({ title: "Quiet until something moves", ms: 12500,
+      out.push({ title: "Quiet until something moves", ms: T(12500, 11500),
         caption: `${N(we.span_id, "red")} is a known site too: its summer is its accepted normal, and pass after pass it stayed quiet. `
           + `From ${N(day(we.first_seen_at))}, ${N(`${area} m²`, "red")} more metal stayed${we.passes_agreeing ? `, seen on ${N(plural(we.passes_agreeing, "pass", "passes"))} since` : ""}.`,
         async enter(tok) {
@@ -753,7 +762,7 @@
             const m = (w.gridguardCompare || [])[0];
             if (m && wview) m.fitBounds(wview, { padding: 12, duration: 2400, essential: true });
           }
-          await wait(5600);
+          await wait(T(5600, 5000));
           if (!live(tok)) return;
           say(`The same site does not alarm on every pass. It comes back only when clearly more metal stays: ${threshold}, `
             + `as when containers or wrecks are brought in. The red marks the new metal.`, tok);
@@ -765,7 +774,7 @@
     }
 
     if (D.verify && D.verify.checked != null) {
-      out.push({ title: "Every decision is chained", ms: 7500,
+      out.push({ title: "Every decision is chained", ms: T(7500, 5500),
         caption: `Every change and every decision is chained in a tamper-evident log: ${N(`${D.verify.checked} links`)} verified ${D.verify.ok ? "intact" : "with a break"}.`,
         async enter(tok) {
           const b = $("ledger");
@@ -775,7 +784,7 @@
         } });
     }
 
-    if (D.back) {
+    if (D.back && !SHORT) {
       out.push({ title: "It comes back if it changes", ms: 8000,
         caption: `${N(D.back.span_id, "red")} was dismissed as nothing there, then the change began again: it is back in the queue, marked so.`,
         async enter(tok) {
@@ -788,7 +797,7 @@
 
     const cov = D.coverage;
     if (D.grid && cov && cov.grid_km) {
-      out.push({ title: "The whole grid", ms: 11000,
+      out.push({ title: "The whole grid", ms: T(11000, 9500),
         caption: `Today ${N(plural(D.lines.length, "line", "lines"))}, ${N(`${D.km.toFixed(0)} km`)}. The same free passes cover all `
           + `${N(`${Math.round(cov.grid_km).toLocaleString("en-GB")} km`, "teal")} of Fingrid's grid as OpenStreetMap tags it: `
           + `by ESA's published plans a free look every ${N(hours(cov.gap_h_median), "teal")} at the median, within ${N(hours(cov.gap_h_p95))} on 95% of it.`,

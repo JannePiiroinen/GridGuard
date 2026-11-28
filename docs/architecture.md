@@ -319,6 +319,11 @@ at any moment and go on with the mouse.
   15. The closing card over the grid: "Every free pass compared. The known explained away. Only the unexplained
       reaches a person." with the stack's own counts (km watched, register entries checked, spans with a change,
       findings for a person) and the attributions; the caption says "Your turn".
+- **The short tour** (`?tour=short`, 28.11. evening): the pitch's video must fit two minutes (a one-minute intro and
+  the video in the three-minute pitch). The same steps faster, without steps 5 and 6 (the queue card and the
+  finding's title: step 7 names the span), the other image kinds and the way back to the aerial photo in step 7, and
+  step 13; the registers say who publishes each but not what it explains. About 110 seconds. The hosted demo plays
+  the long tour; `node scripts/record-autodemo.mjs --url "http://localhost:8080/?tour=short"` records the short one.
 - The event's page opens in a frame above the morning list (`web/autodemo.js`), so the walk never reloads the page;
   `?autodemo=1` in the address starts it on load. `node scripts/record-autodemo.mjs` records one run as a 1920 x
   1080 MP4 (headless Chrome and ffmpeg) for the stage demo's recorded fallback; rerun it after any change to the

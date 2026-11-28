@@ -29,8 +29,10 @@ VALUES ('normal', 'seed', now() - interval '2 days',
         'Seed row (simulated): normal conditions for the UI before the engine has run');
 
 -- What each seeded event is: the span, the layer, the change and how it ended.
+-- Each case is keyed by its place on the original 131-span demo line (S-063 is the 63rd span); the
+-- place is mapped onto whichever line is loaded, so the seeds follow a new demo area.
 CREATE TEMP TABLE seed_case (
-    span_id     text PRIMARY KEY,
+    case_key    text PRIMARY KEY,
     layer       text NOT NULL,
     source      text NOT NULL,
     days_ago    integer NOT NULL,   -- t_end of the observation
@@ -63,7 +65,14 @@ INSERT INTO seed_case VALUES
     ('S-040', 'terrain', 'sentinel1_mosaic', 14,  4100, -1.30, NULL,                    NULL, 'unchecked',   '{}', NULL,  'none', NULL, NULL),
     ('S-126', 'terrain', 'sentinel1_mosaic',  9,  5200, -2.10, 'weather',                  2, 'unchecked',   '{}', NULL,  'none', NULL, NULL);
 
-DELETE FROM seed_case c WHERE NOT EXISTS (SELECT 1 FROM span s WHERE s.span_id = c.span_id);
+ALTER TABLE seed_case ADD COLUMN span_id text;
+WITH spans AS (
+    SELECT span_id, row_number() OVER (ORDER BY line_id, span_id) AS rn, count(*) OVER () AS n FROM span
+)
+UPDATE seed_case c SET span_id = s.span_id
+FROM spans s
+WHERE s.rn = greatest(1, round(substring(c.case_key FROM '[0-9]+')::integer * s.n / 131.0));
+DELETE FROM seed_case WHERE span_id IS NULL;
 
 -- One observation per case: a round patch beside the middle of the span.
 CREATE TEMP TABLE seed_obs ON COMMIT DROP AS
@@ -133,7 +142,7 @@ FROM (VALUES
     ('7b1e6a52-3c55-4f3e-9a11-5c2f0b6d0002', 'no_access', 'Road gate locked; viewed from 400 m.',
      'simulated', '{"source": "galileo", "accuracy_m": 4, "osnma": "unknown"}', 26, 0)
 ) AS r(client_id, result, note, position_source, position_quality, hours_ago, offline_h)
-JOIN event ev ON ev.span_id = 'S-102' AND ev.simulated
+JOIN event ev ON ev.span_id = (SELECT span_id FROM seed_case WHERE case_key = 'S-102') AND ev.simulated
 JOIN span s ON s.span_id = ev.span_id;
 
 COMMIT;

@@ -64,6 +64,14 @@
     .decide input { min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
       color: var(--text); font: inherit; padding: 0 10px; }
     @media (max-width: 560px) { .decide { grid-template-columns: 1fr; } }
+    /* On a phone the image kinds are a grid of rectangles inside the box, and the comparison is shorter. */
+    @media (max-width: 760px) {
+      .compare-head > .kinds { width: 100%; }
+      #kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+      .compare-head > .kinds > #pixels { width: 100%; }
+      .kinds button { padding: 6px 10px; line-height: 1.25; }
+      .compare { height: 340px; }
+    }
     .decision { padding: 12px 14px; border-radius: var(--radius); background: #e6f4ec; border: 1px solid #9fd3b4;
       color: #1d6b40; font-size: 14px; }
     .decision.back { background: #fdecee; border-color: var(--unexplained); color: var(--unexplained); }
@@ -111,8 +119,8 @@
       background: #fff8e6; font-size: 12px; line-height: 1.45; }
     .experimental b { letter-spacing: 0.4px; }
     .compare-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
-    .kinds { display: flex; gap: 6px; }
-    .kinds button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
+    .kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+    .kinds button { min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
       background: var(--panel); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
     .kinds button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: #ffffff; }
     .compare { position: relative; height: 440px; border-radius: 8px; overflow: hidden; background: #eaeef1;

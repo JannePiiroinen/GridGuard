@@ -211,7 +211,15 @@
     for (const f of features) for (const c of f.geometry.coordinates) b.extend(c);
     return b;
   }
-  const PAD = () => ({ top: 70, left: 70, right: 70, bottom: (S && S.bar ? S.bar.offsetHeight : 160) + 50 });
+  const PAD = () => {
+    // On a phone the bar sits outside the map (the map is scrolled below it), so only the legend needs room.
+    if (innerWidth <= 760) {
+      const legend = document.querySelector("main .legend");
+      return { top: 30, left: 30, right: 30, bottom: (legend ? legend.offsetHeight : 0) + 24 };
+    }
+    const h = (S && S.bar ? S.bar.offsetHeight : 160) + 50, top = !!(S && S.bar && S.bar.classList.contains("ad-top"));
+    return { top: top ? h : 70, left: 70, right: 70, bottom: top ? 70 : h };
+  };
 
   const EMPTY = { type: "FeatureCollection", features: [] };
   const REG_COLOR = ["match", ["get", "kind"], ...REGISTERS.flatMap((r) => [r.kind, r.color]), "#5d717b"];
@@ -282,6 +290,11 @@
   // ---- The spotlight follows its target every frame (the map moves, the page scrolls) ----
   function spot(el, opts = {}) {
     S.target = el ? { el, frame: !!opts.frame, pad: opts.pad ?? 8, soft: !!opts.soft } : null;
+    // On a phone the map sits below the lists: bring the step's target onto the screen first.
+    if (el && !opts.frame) {
+      const r = el.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > innerHeight) el.scrollIntoView({ block: r.height > innerHeight ? "start" : "center", behavior: "smooth" });
+    }
   }
 
   function followSpot() {
@@ -299,6 +312,14 @@
       sp.style.height = `${Math.max(0, bottom - top)}px`;
       sp.classList.toggle("soft", t.soft);
       sp.classList.add("on");
+      // The caption bar goes to whichever edge leaves the target more room, so it never covers what it explains.
+      // When neither edge is free (the map fills a desktop screen), it stays at the bottom, except on a phone,
+      // where it takes the larger side.
+      if (S.bar) {
+        const need = S.bar.offsetHeight + 16, above = top, below = innerHeight - bottom;
+        const toTop = below < need && (above >= need || (innerWidth <= 760 && above > below));
+        S.bar.classList.toggle("ad-top", toTop);
+      }
     } else {
       sp.classList.remove("on");
     }

@@ -89,7 +89,7 @@
       body { height: auto; min-height: 100vh; }
       .layout { flex-direction: column; }
       aside { max-width: none; flex: none; border-right: none; border-bottom: 1px solid var(--line); }
-      main { flex: none; height: 70vh; }
+      main { flex: none; height: 55vh; }
       header { padding: 10px 16px; }
     }
   </style>
@@ -486,6 +486,8 @@
         const map = new maplibregl.Map({
           container: "map", style,
           bounds: [[19.0, 59.6], [31.6, 70.1]], fitBoundsOptions: { padding: 20 },
+          // On a phone one finger scrolls the page and two move the map, so the map never traps the swipe.
+          cooperativeGestures: matchMedia("(max-width: 760px)").matches,
         });
         window.gridguardMap = map;
         map.addControl(new maplibregl.NavigationControl(), "top-right");

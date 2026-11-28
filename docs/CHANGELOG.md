@@ -238,6 +238,10 @@ and each session writes only under its own.
 
 ### Janne
 
+- The morning list's header is one row again from 1280 px up (it wrapped into two after the Play button came):
+  the line's summary gives way first with an ellipsis, the gaps are tighter, "Waiting for the field" reads
+  "Field tasks" and the log head shows 8 hex. Measured in headless Chrome: 66 px high at 1280, 1440 and 1920 px
+  (was 106-112 px at 1280 and 1440).
 - The cost calculator is hidden (Janne's call, 28.11.): its worst-case figure for the whole grid would be the
   first number a Fingrid reader sees, and its inputs are estimates. The morning list no longer links it and the
   web image no longer serves `cost.html`; the page and `GET /cost` stay in the repository to bring back once

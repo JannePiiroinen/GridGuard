@@ -52,6 +52,7 @@ a:hover { color: #006b69; }
 .maplibregl-popup-content { background: var(--panel); color: var(--text); border: 1px solid var(--line);
   border-radius: 8px; padding: 10px 12px; font: 13px/1.45 var(--sans); }
 .maplibregl-popup-tip { display: none; }
+.maplibregl-popup { z-index: 3; }  /* above the map's legend */
 .maplibregl-popup-close-button { color: var(--muted); font-size: 18px; padding: 2px 8px; }
 
 /* The version under the GridGuard name on every page (decision T46). */

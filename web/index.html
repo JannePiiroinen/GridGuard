@@ -90,6 +90,8 @@
       .layout { flex-direction: column; }
       aside { max-width: none; flex: none; border-right: none; border-bottom: 1px solid var(--line); }
       main { flex: none; height: 55vh; }
+      .legend { left: 8px; bottom: 8px; padding: 8px 10px; font-size: 12px; gap: 3px 8px; }
+      .legend b { font-size: 12px; }
       header { padding: 10px 16px; }
     }
   </style>
@@ -362,10 +364,6 @@
           map.getCanvas().style.cursor = "pointer";
           hoverPopup.setLngLat(e.lngLat).setHTML(spanPopup(f.properties)).addTo(map);
         });
-        map.on("click", layer, (e) => {
-          const id = e.features[0].properties.event_id;
-          if (id != null && id !== "null") location.href = `event.html?id=${encodeURIComponent(id)}`;
-        });
         map.on("mouseleave", layer, () => {
           if (hovered !== null) map.setFeatureState({ source: "spans", id: hovered }, { hover: false });
           hovered = null;
@@ -373,6 +371,24 @@
           hoverPopup.remove();
         });
       }
+      // A click opens the reasoning; a tap on a phone (no hover) shows the span's card first. A finger is wide and the
+      // line is thin, so the tap looks for a span within 16 px of where it landed.
+      const touch = matchMedia("(hover: none)").matches;
+      map.on("click", (e) => {
+        const r = touch ? 16 : 3, p = e.point;
+        const hits = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]],
+          { layers: ["spans", "spans-unchecked"].filter((l) => map.getLayer(l)) });
+        // Under a finger there may be two spans: the one with a finding wins.
+        const hit = hits.find((f) => f.properties.event_id != null && f.properties.event_id !== "null") || hits[0];
+        if (!hit) return;
+        const id = hit.properties.event_id;
+        if (touch) {
+          hoverPopup.remove();
+          if (focusPopup) focusPopup.remove();
+          focusPopup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" })
+            .setLngLat(e.lngLat).setHTML(spanPopup(hit.properties)).addTo(map);
+        } else if (id != null && id !== "null") location.href = `event.html?id=${encodeURIComponent(id)}`;
+      });
     }
 
     let focusPopup = null;
@@ -383,7 +399,12 @@
       if (!f) return;
       const b = new maplibregl.LngLatBounds();
       for (const p of f.geometry.coordinates) b.extend(p);
-      map.fitBounds(b, { padding: 160, maxZoom: 14, duration: 600 });
+      const phone = innerWidth <= 760;
+      // On a phone the map sits below the lists: bring it onto the screen, and leave the legend room.
+      if (phone) document.querySelector("main").scrollIntoView({ block: "end", behavior: "smooth" });
+      const legend = document.querySelector("main .legend");
+      map.fitBounds(b, { padding: phone ? { top: 40, left: 40, right: 40, bottom: (legend ? legend.offsetHeight : 0) + 40 } : 160,
+                         maxZoom: 14, duration: 600 });
       if (focusPopup) focusPopup.remove();
       focusPopup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" })
         .setLngLat(b.getCenter()).setHTML(spanPopup(f.properties)).addTo(map);

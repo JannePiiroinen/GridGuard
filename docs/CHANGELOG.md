@@ -299,6 +299,12 @@ and each session writes only under its own.
 
 ### Janne
 
+- Phone map, from Janne's second test: a tap on the map found no span (the line is a few pixels wide); a tap now looks
+  within 16 px and prefers the span with a finding, and on a phone it shows the span's card with "Open the reasoning"
+  instead of leaving the page (a desktop click still opens the reasoning). A queue card on a phone scrolls the map
+  onto the screen and frames the span above the legend; the span's card is drawn above the legend (it was under it,
+  so its link could not be tapped) and the legend is smaller on a phone. Checked in headless Chrome with touch at
+  390 x 844: a tap 10 px beside S-HN-068 opens its card; from the queue the card is on screen and its link tappable.
 - Phone fixes from Janne's test of the hosted demo: the map takes two fingers on a phone (MapLibre's cooperative
   gestures), so one finger scrolls the page past it, and it is 55% of the screen instead of 70%; the event's image
   kinds are a two-column grid of rectangles inside their box (three of them overflowed it); the autodemo scrolls each

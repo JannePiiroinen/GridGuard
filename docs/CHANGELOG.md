@@ -223,6 +223,23 @@ and each session writes only under its own.
   render, the slider moves and syncs, a dismissal without a reason is refused and with one the event
   leaves the maintenance queue. 32 API unit tests.
 
+- P-15 done (`gg-views`, `engine/src/ggengine/views.py`, written in a parallel session and reviewed): for every
+  unexplained event the control room's other views: `change` (the summer NDMI drop with the engine's changed
+  pixels ringed and the corridor drawn), `false_colour` (shortwave infrared, before and after), `scene_true_colour`
+  (the single clearest scene over the box itself, before and after, with a haze test: a visibly hazy day the scene
+  classifier called 99% clear is no longer chosen) and `radar_vh` (the median of one orbit's passes in the 60 days
+  before and from the first sighting, from the cached per-pass images, no processing units). `orthophoto` is
+  skipped: no MML key on this machine. About 61 PU while built, 0 on a rerun. 15 tests.
+- **The 13:00 gate passed on Petri's machine** at about 11:00: the Compose stack (built from Janne's files, the
+  database's three lines added to `.env` by Petri) started in 35 s, and every engine step of the README ran into it
+  from the caches in about 3.5 minutes (grid 3 s, terrain 2 s, summer pair 2 s, monthly radar 11 s, per-pass radar
+  77 s, per-scene Sentinel-2 77 s, plans 3 s, explainers 2 s, events 2 s, images 28 s, views 4 s), then the seeds.
+  The same events as on the development database: 55 explained, 4 unexplained, 1 unchecked, the radar raised 4
+  alone; the control room shows the line, the funnel, the next free pass in hours with the faster paid check
+  beside it, and the event's views. Found and handed to Janne: the API's image route accepts only `true_colour`
+  and `radar_vh`, and the comparison needs a before and an after image, so the `change`, `false_colour` and
+  `scene_true_colour` views do not show yet.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

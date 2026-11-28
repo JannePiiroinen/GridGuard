@@ -216,6 +216,10 @@ and each session writes only under its own.
   from the plan at the time asked. Tactical Access is rejected without a subscription. The reasoning shows
   both tiers with their times, the order's timeline updating on its own, and the next free pass in hours
   everywhere (T40). `db/tests/test_image_order.sql`; 39 API unit tests.
+  Checked in headless Chrome on a throwaway copy of the database (so no test rows reach the demo): the
+  preview, the level set to disturbance (refused without a reason), and a check-image order on S-HN-074
+  going Ordered, Accepted, Imaged, Delivered on a 600x clock. The reasoning names #48's and #49's
+  sources: the state of the right-of-way and metal objects in it.
 - The seeds follow any demo line (Petri's switch to Fingrid's two 110 kV lines, #44): each case is
   keyed by its place on the original 131-span line and mapped onto the loaded spans in order; the seed
   decisions find their events by what they are (the hybrid case for a visit, the one whose declaration

@@ -253,6 +253,8 @@
       const s = String(source || "");
       const beside = s.endsWith("-beside") ? " (strip beside the corridor)" : "";
       if (s.startsWith("sentinel-2-l2a:per-scene")) return { name: `Sentinel-2, each clear scene${beside}`, unit: "spreads", mission: "Sentinel-2" };
+      if (s.startsWith("sentinel-1-grd:row-bright-objects")) return { name: "Metal objects in the right-of-way (radar)", unit: "bright pixels", mission: "Sentinel-1" };
+      if (s.startsWith("sentinel-2-l2a:row-bare-ground")) return { name: "State of the right-of-way (bare ground in the corridor)", unit: "share", mission: "Sentinel-2" };
       if (s.startsWith("sentinel-2-l2a:bare-ground")) return { name: "Sentinel-2 bare ground (summer)", unit: "", mission: "Sentinel-2" };
       if (s.startsWith("sentinel-2") || s.startsWith("sentinel2")) return { name: "Sentinel-2 summer moisture index (NDMI)", unit: "NDMI", mission: "Sentinel-2" };
       if (s.startsWith("sentinel-1-grd:per-pass")) return { name: `Sentinel-1 radar, each pass${beside}`, unit: "evidence", mission: "Sentinel-1" };

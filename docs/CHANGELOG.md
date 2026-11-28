@@ -289,6 +289,13 @@ and each session writes only under its own.
 
 ### Janne
 
+- Phone fixes from Janne's test of the hosted demo: the map takes two fingers on a phone (MapLibre's cooperative
+  gestures), so one finger scrolls the page past it, and it is 55% of the screen instead of 70%; the event's image
+  kinds are a two-column grid of rectangles inside their box (three of them overflowed it); the autodemo scrolls each
+  step's target onto the screen (on a phone the map sat below the lists, so the map steps showed the queue) and moves
+  its caption bar to whichever edge leaves the target free (on a desktop the full-screen map keeps the bar at the
+  bottom as before). Measured in headless Chrome at 390 x 844: the bar overlaps its target on 1 step of 13 (the
+  sources list, taller than the screen), all 8 image buttons inside the box; at 1440 x 900 the map steps are as before.
 - The crisis moment, rehearsed for real on Janne's machine (decision T31, backlog J-2 done): Wi-Fi off, the header
   turned Isolated, the API wrote one simulated Kinéis row (`016b0ad779...`), the ledger verified 60 of 60, and with
   Wi-Fi back the mode returned to online with no second row. Earlier the same day, with every outside name blocked in

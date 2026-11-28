@@ -156,6 +156,32 @@ def explain(change: BaseGeometry, t_start: datetime, t_end: datetime, candidates
     return Explanation(False, named, round(covered, 4), reasons)
 
 
+STRIP_CLAIM_MIN_M2 = 1000.0  # a declaration must cover at least 0.1 ha of the strip to speak for a radar change
+
+
+def explain_strip(strip: BaseGeometry, seen_at: datetime, candidates: list[Explainer]) -> Explanation:
+    """Whether a declaration explains a change the per-pass radar saw in a span's strip beside the line.
+
+    The radar says when (the pass that began the alarm) and in which span's strip, not which pixels, so the
+    claim is checked at that grain: a declaration valid when the radar saw the change, covering at least
+    0.1 ha of the strip. A declaration that arrived after the radar saw the change does not explain it
+    (`before_declaration`). The kind of change cannot be checked from the radar alone."""
+    holding, late = [], []
+    for e in candidates:
+        part = strip.intersection(e.geom.buffer(TOLERANCE_M))
+        if part.is_empty or part.area < STRIP_CLAIM_MIN_M2:
+            continue
+        if e.valid_to is not None and e.valid_to < seen_at:
+            continue
+        (late if e.valid_from is not None and e.valid_from > seen_at else holding).append((part.area, e.source, e))
+    if holding:
+        best = max(holding, key=lambda t: t[:2])
+        return Explanation(True, best[2], round(min(1.0, best[0] / strip.area), 4) if strip.area else 0.0, ())
+    if late:
+        return Explanation(False, max(late, key=lambda t: t[:2])[2], 0.0, ("before_declaration",))
+    return Explanation(False, None, 0.0, ())
+
+
 def area_explained(changes: list[tuple], candidates: list[Explainer]) -> float:
     """The changed area (m2) inside explainers that hold, over all changes: the explanation rate by area.
     Each change is (changed pixels, t_start, t_end) or (changed pixels, t_start, t_end, bare ground)."""

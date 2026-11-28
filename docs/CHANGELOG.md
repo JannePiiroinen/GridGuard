@@ -132,6 +132,51 @@ and each session writes only under its own.
   90,000 for all five, against the free tier's 120,000 a year; the grid's corridors with their reference
   strips are about 3,500 km2 (the demo line's 10.4 km2 for 44 km, scaled).
 
+- P-13 done (`gg-coverage`, `engine/src/ggengine/coverage.py`, written in a parallel session and reviewed): how
+  often a free Sentinel-1 pass covers Fingrid's whole grid, from ESA's published plans (S1C to 18.12., S1D to
+  17.12.; the window 28.11. 07:00 to 17.12. 19:50 UTC, 19.5 days, so both satellites are planned throughout).
+  The grid as OpenStreetMap tags it: 609 ways with Fingrid as the operator, 10,767 km (110 kV 4,881, 220 kV 1,027,
+  400 kV 4,859; Fingrid reports about 14,000-15,000 km, so this is OSM's tagging, not its register), cut into
+  1 km pieces with a 31 m corridor. Every km is covered; per piece 11 passes median (7 to 24) from 5 relative
+  orbits median (4 to 8). Gap between free passes, weighted by km: 23.9 h median, 39.2 h mean, 109 h at the 95th
+  percentile, 156.7 h at worst (the south-east coast, about 60.4 N 26.3 E). The worst gap of 95.0% of the km is at
+  most 120 h, of 39.1% at most 72 h. The demo line from the same command: 8 or 9 passes, 23.9 h median, 46.6 h
+  mean, 109 h worst. Processing cost, arithmetic from the demo line's measured 106 PU a year for two orbits: about
+  64,600 PU a year for the grid's km and five orbits, 54% of the free 10,000 PU a month. 13 tests.
+- P-2 done: **the Sentinel-1 layer per overpass** (`gg-layers s1-pass-fetch`, `gg-layers s1-pass`,
+  `engine/src/ggengine/overpass.py`, `overpass_fetch.py`). Every IW pass over the line from 1.9.2022 to the
+  newest (26.11.2026) from the free CDSE catalogue: 834 passes on five relative orbits (51, 58, 87, 153, 160),
+  800 kept (34 dropped where two orbits of one direction pass on the same UTC day); 550 Process API requests
+  (22 tiles, each orbit and year in one request), 17,579 tile samples at 10 m, about 1,300 PU; the ground state of
+  each pass from ERA5-Land through Open-Meteo. The rule, written from the night 26.-27.11. exploration's knowledge
+  and measured today: 3 x 3 speckle filter; per pass the median of like-for-like ground over the whole line
+  subtracted (the right-of-way with the right-of-way, the strip beside it with the strip); **each pixel against
+  itself a year earlier** on the same orbit and in the same ground state; per span part the mean, standardised
+  by its own baseline; prewhitened with the measured lag-1 correlation (0.1 to 0.4); a two-sided CUSUM per orbit
+  and polarisation (drift 1.0, threshold 10); a span part in alarm while at least two orbits are. Evaluated
+  1.9.2025 to 26.11.2026 (1.23 years) against Sentinel-2 summer change in 2024-25 and 2025-26:
+  - beside the corridor (the strip 31 to 150 m out): it raised 9 of the 39 strips where Sentinel-2 saw change and
+    1 of the 64 where it saw none in either pair: 1.8 per 100 km a year;
+  - in the corridor: 16 of 73 with change, 4 of 54 without: 7.4 per 100 km a year. The radar sees the
+    right-of-way's own clearing weakly, as the exploration found; Sentinel-2 stays the main measure there.
+  What failed first, measured: a fixed three-year normal per pixel put nearly every span in alarm within two
+  months of the evaluated period (the right-of-way grows, and clearing older than the period counts as new); a
+  normal per calendar month did the same; a drift of 0.5 raised as many quiet spans as changed ones. The
+  comparison with a year earlier and the larger drift fixed it. The whole grid of choices is in the command's
+  output. These are rates against Sentinel-2's labels, which miss what changed after the summer, so a "quiet" span
+  the radar raised may be real.
+  **The radar now raises alone** (decision P7 as edited): a span with no Sentinel-2 change whose part is in alarm
+  gets an event in the maintenance queue with the part's measured rate as its p (0.0127 beside, 0.0602 in the
+  corridor), and a declaration explains it only when valid when the radar saw the change and covering at least
+  0.1 ha of the part (`explain_strip`). **Every event carries the per-pass fields** (contract change 005): the
+  newest free pass that compared the span, when the current alarm began and how many passes agree. Written to
+  the local database: 131 spans watched, the newest pass 25.11.2026 15:56 UTC; 70 explained, 7 unexplained, 1
+  unchecked; the radar raised 4 alone (2 explained by declarations; S-061 since 19.11. and S-084 since 7.11.
+  unexplained, both after the summer, where Sentinel-2 cannot see); it agrees now with 17 events, among them the
+  unexplained S-010 (since 3.8.2026, 94 passes). `ledger_verify()` checked 397 links, none bad. 110 tests.
+  Not done: the per-pass history rows for a chart (each pass's evidence per span), and the radar's pixels inside
+  a span part (the alarm names the part, not the pixels).
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

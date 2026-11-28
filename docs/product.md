@@ -25,8 +25,8 @@ one can explain, with the price of every visit; when the readiness level rises, 
 the same program becomes the grid's protection.
 
 **The core method (decisions T36, T40):** the whole transmission grid, about 15,000 km, is scanned whenever
-free satellite data arrives: every Sentinel-1 overpass (about every one to two days on every span, at worst
-about four and a half days, from ESA's published plan) and every clear Sentinel-2 scene in the snow-free
+free satellite data arrives: every Sentinel-1 overpass (on every km of the grid, a pass every 24 h median and on 95% of the grid at most
+five days apart, from ESA's published plan) and every clear Sentinel-2 scene in the snow-free
 season is compared as it arrives, and the control room shows when the next free look comes so a person can
 wait for it or order a faster check; an anomaly is a change against each pixel's own normal for the season and
 the ground state; it is screened by open registers, declarations and the operator's own work list; only

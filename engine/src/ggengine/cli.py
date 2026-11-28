@@ -89,6 +89,14 @@ def layers_main() -> None:
     s1s.add_argument("--baseline-until", default="2025-08", help="the last month of each pixel's own normal")
     plans = sub.add_parser("s1-plans", help="each span's next free Sentinel-1 pass from ESA's published plans")
     plans.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
+    pf = sub.add_parser("s1-pass-fetch", help="every Sentinel-1 pass over the line at 10 m, per relative orbit, with its weather")
+    pf.add_argument("--from-day", default="2022-09-01", help="the first day of the passes, the start of each pixel's normal")
+    pf.add_argument("--to-day", help="the day after the last pass (default: tomorrow, UTC)")
+    pf.add_argument("--workers", type=int, default=4)
+    pa = sub.add_parser("s1-pass", help="the per-pass radar: every pass compared, the evidence per span, as observations")
+    pa.add_argument("--from-day", default="2022-09-01")
+    pa.add_argument("--evaluate-from", default="2025-09-01", help="passes before it are each pixel's normal")
+    pa.add_argument("--dry-run", action="store_true", help="measure and print, write nothing")
     images = sub.add_parser("images", help="true-colour summer images before and after for every unexplained event")
     images.add_argument("--before", type=int, default=2025)
     images.add_argument("--after", type=int, default=2026)
@@ -110,6 +118,14 @@ def layers_main() -> None:
 
     if args.cmd == "s1":
         radar_main(url, zones, client, args.before, args.after, args.baseline_until)
+        return
+
+    if args.cmd == "s1-pass":
+        pass_main(url, zones, args.from_day, args.evaluate_from, args.dry_run)
+        return
+
+    if args.cmd == "s1-pass-fetch":
+        pass_fetch_main(zones, args.from_day, args.to_day, args.workers)
         return
 
     if args.cmd == "s1-fetch":
@@ -172,6 +188,287 @@ def s2_tiles(zones, client, years):
                 arrays.append(ds.read())
                 tf = ds.transform
         yield chunk, arrays, tf
+
+
+PASS_RAW = RAW / "s1_pass"
+
+
+def pass_tiles(zones):
+    """The tiles of the per-pass radar: the same six-span boxes as the Sentinel-2 tiles, fetched at 10 m."""
+    from . import sentinel
+
+    out = []
+    for i in range(0, len(zones), 6):
+        chunk = zones[i:i + 6]
+        b = [z.zone.bounds for z in chunk]
+        out.append((chunk, sentinel.Box.snapped(min(x[0] for x in b), min(x[1] for x in b),
+                                                max(x[2] for x in b), max(x[3] for x in b))))
+    return out
+
+
+def line_polygon_ll(zones) -> str:
+    """The line's bounding box in longitude and latitude as WKT, for the catalogue."""
+    from pyproj import Transformer
+
+    to_ll = Transformer.from_crs("EPSG:3067", "EPSG:4326", always_xy=True)
+    xs = [v for z in zones for v in (z.zone.bounds[0], z.zone.bounds[2])]
+    ys = [v for z in zones for v in (z.zone.bounds[1], z.zone.bounds[3])]
+    pts = [to_ll.transform(x, y) for x, y in ((min(xs), min(ys)), (max(xs), min(ys)), (max(xs), max(ys)), (min(xs), max(ys)))]
+    lon0, lon1 = min(p[0] for p in pts) - 0.01, max(p[0] for p in pts) + 0.01
+    lat0, lat1 = min(p[1] for p in pts) - 0.01, max(p[1] for p in pts) + 0.01
+    return f"POLYGON(({lon0:.4f} {lat0:.4f},{lon1:.4f} {lat0:.4f},{lon1:.4f} {lat1:.4f},{lon0:.4f} {lat1:.4f},{lon0:.4f} {lat0:.4f}))"
+
+
+def read_passes(from_day: str, to_day: str | None, polygon: str):
+    """All unambiguous passes over the line from the catalogue (cached per year; the current year per day)."""
+    from datetime import date, datetime, timedelta, timezone
+
+    from . import overpass_fetch as of
+
+    t0 = date.fromisoformat(from_day)
+    t_end = date.fromisoformat(to_day) if to_day else datetime.now(timezone.utc).date() + timedelta(days=1)
+    products, y = [], t0.year
+    while date(y, 1, 1) < t_end:
+        a, b = max(t0, date(y, 1, 1)), min(t_end, date(y + 1, 1, 1))
+        products += of.fetch_catalogue(polygon, a, b, PASS_RAW / "catalogue" / f"{a}_{b}.json")
+        y += 1
+    keep, dropped = of.unambiguous(of.parse_catalogue(products))
+    return keep, dropped, t0, t_end
+
+
+def pass_fetch_main(zones, from_day: str, to_day: str | None, workers: int) -> None:
+    """gg-layers s1-pass-fetch: every pass's 10 m image per tile, relative orbit and year, and the weather (T40)."""
+    from collections import defaultdict
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import timedelta
+
+    from . import overpass_fetch as of
+    from . import sentinel
+
+    polygon = line_polygon_ll(zones)
+    passes, dropped, t0, t_end = read_passes(from_day, to_day, polygon)
+    groups = defaultdict(list)  # (orbit, direction, year) -> days
+    for q in passes:
+        groups[(q.orbit, q.direction, q.start.year)].append(q.day)
+    tiles = pass_tiles(zones)
+    jobs = [(box, o, d, y, sorted(days)) for _, box in tiles for (o, d, y), days in sorted(groups.items())]
+    clients = [sentinel.Cdse() for _ in range(max(1, workers))]
+
+    def run(i_job):
+        i, (box, o, d, y, days) = i_job
+        tag = f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}_o{o}_{y}_{len(days)}"
+        _, got = of.fetch_passes(clients[i % len(clients)], box, d, days, PASS_RAW / "img", tag)
+        return len(got)
+
+    with ThreadPoolExecutor(max_workers=len(clients)) as pool:
+        got = list(pool.map(run, enumerate(jobs)))
+    from pyproj import Transformer
+
+    cx = sum((z.zone.bounds[0] + z.zone.bounds[2]) / 2 for z in zones) / len(zones)
+    cy = sum((z.zone.bounds[1] + z.zone.bounds[3]) / 2 for z in zones) / len(zones)
+    lon, lat = Transformer.from_crs("EPSG:3067", "EPSG:4326", always_xy=True).transform(cx, cy)
+    weather = of.fetch_weather(round(lat, 3), round(lon, 3), t0 - timedelta(days=7), t_end,
+                               PASS_RAW / "weather" / f"{t0}_{t_end}.json")
+    print(json.dumps({
+        "passes": len(passes), "dropped_same_direction_same_day": len(dropped),
+        "orbits": sorted({q.orbit for q in passes}), "last_pass": passes[-1].start.isoformat(timespec="minutes") if passes else None,
+        "tiles": len(tiles), "requests": len(jobs), "samples_received": sum(got),
+        "requests_sent_now": sum(c.requests for c in clients),
+        "processing_units_spent_now": round(sum(c.pu_spent for c in clients), 1),
+        "weather_days": len(weather), "weather_point": [round(lat, 3), round(lon, 3)],
+    }, indent=2))
+
+
+def pass_main(url: str, zones, from_day: str, evaluate_from: str, dry_run: bool) -> None:
+    """gg-layers s1-pass: every Sentinel-1 pass compared against each pixel's own normal, the evidence per span
+    after each pass, measured against the Sentinel-2 summer change, and written as observations (T40, P-2)."""
+    from collections import defaultdict
+    from datetime import date, datetime, timezone
+
+    import numpy as np
+    import psycopg
+    import rasterio
+    from rasterio.features import geometry_mask
+
+    from . import layers, overpass as op, overpass_fetch as of
+    from .db import line_km, read_event_inputs, upsert_observations
+
+    polygon = line_polygon_ll(zones)
+    passes, dropped, t0, t_end = read_passes(from_day, None, polygon)
+    weather_files = sorted((PASS_RAW / "weather").glob("*.json"))
+    if not weather_files:
+        raise SystemExit("no weather; run gg-layers s1-pass-fetch first")
+    weather = {d: tuple(v) for d, v in json.loads(weather_files[-1].read_text()).items()}
+    eval_start = datetime.fromisoformat(evaluate_from).replace(tzinfo=timezone.utc)
+    by_orbit = defaultdict(list)
+    for q in passes:
+        by_orbit[q.orbit].append(q)
+    tiles = pass_tiles(zones)
+    span_index = {z.span_id: j for j, z in enumerate(zones)}
+    n_spans = len(zones)
+
+    evidence, per_orbit, rhos = [], {}, {}
+    for orbit, qs in sorted(by_orbit.items()):
+        qs.sort(key=lambda q: q.start)
+        day_pos = {q.day: i for i, q in enumerate(qs)}
+        cols_vv, cols_vh, span_of = [], [], []
+        for chunk, box in tiles:
+            prefix = f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}_o{orbit}_"
+            files = sorted((PASS_RAW / "img").glob(prefix + "*.tif"))
+            if not files:
+                continue
+            stack_vv = stack_vh = None
+            tf = None
+            for f in files:
+                days = json.loads(f.with_suffix(".json").read_text())["days"]
+                with rasterio.open(f) as ds:
+                    a, tf = of.decode_db(ds.read()), ds.transform
+                if stack_vv is None:
+                    stack_vv = np.full((len(qs),) + a.shape[1:], np.nan, dtype=np.float32)
+                    stack_vh = np.full_like(stack_vv, np.nan)
+                for i, d in enumerate(days):
+                    if d in day_pos:
+                        stack_vv[day_pos[d]], stack_vh[day_pos[d]] = a[2 * i], a[2 * i + 1]
+            if stack_vv is None:
+                continue
+            fvv, fvh = op.box_filter_db(stack_vv), op.box_filter_db(stack_vh)
+            h, w = fvv.shape[1:]
+            for z in chunk:
+                corr = geometry_mask([layers._reproject(z.corridor, layers._TO_UTM)], out_shape=(h, w), transform=tf,
+                                     invert=True).ravel()
+                zone = geometry_mask([layers._reproject(z.zone, layers._TO_UTM)], out_shape=(h, w), transform=tf,
+                                     invert=True).ravel()
+                for unit, mask in ((span_index[z.span_id], corr), (n_spans + span_index[z.span_id], zone & ~corr)):
+                    cols_vv.append(fvv.reshape(len(qs), -1)[:, mask])
+                    cols_vh.append(fvh.reshape(len(qs), -1)[:, mask])
+                    span_of.append(np.full(int(mask.sum()), unit))
+        if not cols_vv:
+            continue
+        span_of = np.concatenate(span_of)
+        states = np.array([op.ground_state(q.start, weather) or "unknown" for q in qs])
+        times = [q.start for q in qs]
+        baseline = np.array([t < eval_start for t in times])
+        evaluated = ~baseline
+        classes = (span_of >= n_spans).astype(int)  # the right-of-way with the right-of-way, the strip with the strip
+        gaps = op.gap_classes(times)
+        all_key = np.array(["all"] * len(times))
+        z_span = {}
+        for pol, cols in (("VV", np.concatenate(cols_vv, axis=1)), ("VH", np.concatenate(cols_vh, axis=1))):
+            res = op.subtract_reference(cols, classes)
+            d = op.year_ago(res, times, states)
+            z = op.standardise(d, all_key, op.pooled_normal(d, baseline, op.MIN_SPREAD_DB))
+            s_mean = op.span_means(z, span_of, 2 * n_spans)
+            zs = op.standardise(s_mean, all_key, op.pooled_normal(s_mean, baseline, op.MIN_SPAN_SPREAD))
+            rho = {g: op.lag1(zs, baseline & (gaps == g)) for g in (1, 2)}
+            rhos[f"{orbit} {pol}"] = {("6 d" if g == 1 else "12 d"): round(r, 2) for g, r in rho.items()}
+            z_span[pol] = op.prewhiten(zs, gaps, rho)
+        per_orbit[orbit] = {"z": z_span, "times": times, "evaluated": evaluated,
+                            "baseline_passes": int(baseline.sum()), "evaluated_passes": int(evaluated.sum()),
+                            "states": {s: int((states[evaluated] == s).sum()) for s in (*op.STATES, "unknown")}}
+
+    with psycopg.connect(url) as conn:
+        km = float(line_km(conn))
+    from . import sentinel
+
+    labels = {}  # (pair, part) -> spans with Sentinel-2 change; plus the spans it could check
+    checked_s2 = set()
+    client = sentinel.Cdse()
+    for pair in ((2024, 2025), (2025, 2026)):
+        for chunk, arrays, t2 in s2_tiles(zones, client, pair):
+            ch, valid, _ = layers.changed_pixels(arrays[0], arrays[1])
+            hh, ww = ch.shape
+            for z in chunk:
+                zone_m = geometry_mask([z.zone], out_shape=(hh, ww), transform=t2, invert=True)
+                corr_m = geometry_mask([z.corridor], out_shape=(hh, ww), transform=t2, invert=True) & zone_m
+                kept = layers.drop_small_patches(ch, zone_m)
+                if (valid & corr_m).sum() >= layers.MIN_VALID_SHARE * max(1, corr_m.sum()):
+                    checked_s2.add((pair, z.span_id))
+                for part, m in (("corridor", corr_m), ("beside", zone_m & ~corr_m)):
+                    if (kept & m).sum() > 0:
+                        labels.setdefault((pair, part), set()).add(z.span_id)
+    unit_ids = [z.span_id for z in zones] * 2
+    unit_part = ["corridor"] * n_spans + ["beside"] * n_spans
+    both_pairs = {sid for sid in unit_ids if ((2024, 2025), sid) in checked_s2 and ((2025, 2026), sid) in checked_s2}
+
+    def label(u: int) -> str:
+        sid, part = unit_ids[u], unit_part[u]
+        if sid not in both_pairs:
+            return "unchecked"
+        if sid in labels.get(((2025, 2026), part), set()):
+            return "changed"
+        if sid in labels.get(((2024, 2025), part), set()):
+            return "changed_year_before"
+        return "quiet"
+    last_pass = max(t for o in per_orbit.values() for t in o["times"])
+    years = op.years_between(eval_start.date(), last_pass.date())
+
+    def run(threshold: float, min_orbits: int, trail=None, drift: float = op.DRIFT):
+        ev = [op.orbit_evidence(o, v["times"], v["z"], v["evaluated"], threshold=threshold, drift=drift)
+              for o, v in sorted(per_orbit.items())]
+        return op.combine(ev, 2 * n_spans, min_orbits, trail)
+
+    grid_rows = []
+    for dr, th, mo in [(dr, th, mo) for dr in (0.5, 1.0) for th in (6.0, 8.0, 10.0, 12.0) for mo in (2, 3)]:
+        if True:
+            verdicts = run(th, mo, drift=dr)
+            row = {"drift": dr, "threshold": th, "min_orbits": mo}
+            for part in ("corridor", "beside"):
+                units = [v for v in verdicts if unit_part[v.span] == part]
+                for lab in ("changed", "changed_year_before", "quiet"):
+                    of_lab = [v for v in units if label(v.span) == lab]
+                    hit = sum(v.ever_alarm_at is not None for v in of_lab)
+                    row[f"{part}_{lab}"] = f"{hit}/{len(of_lab)}"
+                quiet_hits = sum(v.ever_alarm_at is not None for v in units if label(v.span) == "quiet")
+                row[f"{part}_quiet_raised_per_100_km_a_year"] = round(quiet_hits / km * 100 / years, 1) if years else None
+            grid_rows.append(row)
+    all_verdicts = run(op.THRESHOLD, op.MIN_ORBITS)
+    verdicts = all_verdicts
+    chosen = [r for r in grid_rows if r["threshold"] == op.THRESHOLD and r["min_orbits"] == op.MIN_ORBITS
+              and r["drift"] == op.DRIFT][0]
+    verdicts = verdicts[:n_spans]  # the corridor decides the span's observation; the strip is measured beside it
+
+    written = None
+    if not dry_run:
+        # One row per span and part: an alarm runs from the pass that began it (t_start) to the newest pass
+        # (t_end) with the passes that agree as its magnitude; a quiet part runs from the evaluated period's
+        # start with magnitude 0; a part no pass could compare has no magnitude.
+        rows = {op.SOURCE: [], op.SOURCE_BESIDE: []}
+        for v in all_verdicts:
+            z = zones[v.span % n_spans]
+            beside = v.span >= n_spans
+            geom = z.zone.difference(z.corridor) if beside else z.corridor
+            src = op.SOURCE_BESIDE if beside else op.SOURCE
+            if not v.checked:
+                rows[src].append((z.span_id, eval_start, last_pass, None, None, None))
+            elif v.alarm:
+                rows[src].append((z.span_id, v.first_seen_at, v.last_pass_at, float(v.passes_agreeing),
+                                  float(geom.area), geom.wkt))
+            else:
+                rows[src].append((z.span_id, eval_start, v.last_pass_at, 0.0, 0.0, None))
+        with psycopg.connect(url) as conn:
+            for src, rs in rows.items():
+                for sid, t_a, t_b, mag, area, geom in rs:
+                    upsert_observations(conn, src, "terrain", t_a.isoformat(), t_b.isoformat(), [(sid, mag, area, geom)])
+        written = {src: {"rows": len(rs), "in_alarm": sum(1 for r in rs if r[4])} for src, rs in rows.items()}
+
+    print(json.dumps({
+        "passes": len(passes), "dropped_same_direction_same_day": len(dropped),
+        "first_pass": passes[0].start.isoformat(timespec="minutes"), "newest_pass": last_pass.isoformat(timespec="minutes"),
+        "evaluated_from": evaluate_from, "evaluated_years": round(years, 2), "line_km": km,
+        "orbits": {o: {k: v[k] for k in ("baseline_passes", "evaluated_passes", "states")} for o, v in per_orbit.items()},
+        "rule": {"filter_px": op.FILTER_PX, "drift": op.DRIFT, "threshold": op.THRESHOLD, "min_orbits": op.MIN_ORBITS,
+                 "compared_with": "the same pixel, orbit and ground state a year earlier"},
+        "lag1_correlation_on_the_baseline": rhos,
+        "against_sentinel2_summer_change": chosen,
+        "threshold_grid": grid_rows,
+        "in_alarm_now_corridor": sorted(zones[v.span].span_id for v in all_verdicts[:n_spans] if v.alarm),
+        "in_alarm_now_beside": sorted(zones[v.span - n_spans].span_id for v in all_verdicts[n_spans:] if v.alarm),
+        "raised": [{"span_id": zones[v.span % n_spans].span_id, "part": unit_part[v.span], "s2": label(v.span),
+                    "first_alarm": v.ever_alarm_at.isoformat(timespec="minutes"), "now": v.alarm,
+                    "orbits_now": v.orbits_in_alarm}
+                   for v in all_verdicts if v.ever_alarm_at is not None],
+        "written": written,
+    }, indent=2, default=str))
 
 
 def mosaic_folder(zones):
@@ -429,9 +726,9 @@ def events_main() -> None:
     import psycopg
     from shapely import STRtree, wkt
 
-    from . import events, explainers, layers, radar
+    from . import events, explainers, grid, layers, overpass, radar
     from .db import (line_km, read_changes, read_engine_events, read_event_inputs, read_explainers, read_level,
-                     upsert_cost_params, write_events)
+                     read_span_zones, read_watches, upsert_cost_params, write_events)
 
     parser = argparse.ArgumentParser(prog="gg-events")
     parser.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
@@ -452,6 +749,11 @@ def events_main() -> None:
         bare = {sid: wkt.loads(g) for sid, (g, _, _) in read_changes(conn, layers.S2_BARE_SOURCE).items()}
         known = read_explainers(conn, ("metsakeskus:", "simulated:worklist:"))
         km = line_km(conn)
+        watch_corridor = read_watches(conn, overpass.SOURCE)
+        watch_beside = read_watches(conn, overpass.SOURCE_BESIDE)
+        span_zones = [layers.SpanZones.from_wkt_3067(*r) for r in read_span_zones(conn, grid.REFERENCE_OUTER_M)]
+        strips = {z.span_id: z.zone.difference(z.corridor) for z in span_zones}
+        corridor_geoms = {z.span_id: z.corridor for z in span_zones}
 
     # What the explainers say about each change: all of them decide the event; the subsets are for the rates.
     index = STRtree([e.geom for e in known]) if known else None
@@ -478,7 +780,23 @@ def events_main() -> None:
              if s.span_id in told and (told[s.span_id].explained or told[s.span_id].explainer is not None) else s
              for s in spans]
 
-    desired = events.evaluate(spans, params, level, now)
+    # The per-pass radar (T40): every span's newest free pass, and an alarm it raises alone beside the line.
+    corridors = {sid: g for sid, g in corridor_geoms.items()}
+
+    def radar_verdict(sid: str):
+        wb, wc = watch_beside.get(sid), watch_corridor.get(sid)
+        w, area = (wb, strips.get(sid)) if wb is not None and wb.alarm else (wc, corridors.get(sid))
+        if w is None or not w.alarm or area is None:
+            return None
+        told_strip = explainers.explain_strip(area, w.first_seen_at, near(area))
+        if not told_strip.explained and told_strip.explainer is None:
+            return None
+        return events.Verdict(told_strip.explained, told_strip.explainer.exp_id if told_strip.explainer else None,
+                              told_strip.rejected)
+
+    spans = [replace(s, corridor_watch=watch_corridor.get(s.span_id), beside_watch=watch_beside.get(s.span_id),
+                     radar_verdict=radar_verdict(s.span_id)) for s in spans]
+    desired = events.evaluate(spans, params, level, now, radar_rate=overpass.QUIET_ALARMS_PER_SPAN_YEAR)
     with psycopg.connect(url) as conn:
         plan = events.plan_writes(read_engine_events(conn), desired)
         if not args.dry_run:
@@ -506,9 +824,12 @@ def events_main() -> None:
     changed_m2 = sum(change.area for change, _, _ in changes.values())
     with_change = len(changes)
 
-    def per_100_km_a_month(count: int) -> float | None:
-        # The Sentinel-2 layer compares two summers a year apart, so its events are a year's.
-        return round(count / km * 100 / 12, 2) if km else None
+    def per_100_km_a_year(count: int) -> float | None:
+        # The Sentinel-2 summer pair is a year's change; the per-pass radar's alarms are counted per year too.
+        return round(count / km * 100, 1) if km else None
+
+    radar_obs = {w.obs_id for w in [*watch_beside.values(), *watch_corridor.values()]}
+    radar_raised = [e for e in desired if e.obs_id in radar_obs]
 
     print(json.dumps({
         "now": now.isoformat(timespec="minutes"),
@@ -545,10 +866,19 @@ def events_main() -> None:
             "explained_spans": rate_events,
             "claims_rejected": reasons,
         },
-        "unexplained_per_100_km_a_month": {
-            "as_written_with_the_simulated_work_list": per_100_km_a_month(len(unexplained)),
-            "open_data_only": per_100_km_a_month(with_change - rate_events["open_data"]),
+        "unexplained_per_100_km_a_year": {
+            "as_written_with_the_simulated_work_list": per_100_km_a_year(len(unexplained)),
+            "open_data_only_sentinel2": per_100_km_a_year(with_change - rate_events["open_data"]),
             "note": "an upper bound for false alarms: nobody has yet looked which of these are real",
+        },
+        "per_pass_radar": {
+            "spans_watched": len(set(watch_corridor) | set(watch_beside)),
+            "newest_pass": str(max((w.last_pass_at for w in [*watch_corridor.values(), *watch_beside.values()]
+                                    if w.last_pass_at), default=None)),
+            "raised_alone": len(radar_raised),
+            "of_them_explained": sum(e.state == "explained" for e in radar_raised),
+            "events_the_radar_agrees_with_now": sum(1 for e in desired if e.passes_agreeing),
+            "p_of_an_alarm_raised_alone": overpass.QUIET_ALARMS_PER_SPAN_YEAR,
         },
         "recommended_actions": by_action,
         "wait_free_delay_h": waits,

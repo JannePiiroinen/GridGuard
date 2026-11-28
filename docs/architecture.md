@@ -113,6 +113,13 @@ actions.
   false alarms per forest stand-year (leave-one-out interval 63-96%), against 63% for the monthly-mosaic
   stand median. Alerts come mostly in March to June. Cost for the whole 44 km line: about 320 PU once
   for the three-year normal and 106 PU a year. Measured again with Friday's engine.
+- **The per-pass radar as built (28.11., decision T40, `overpass.py`):** each pass is compared with the same
+  pixel, orbit and ground state a year earlier (a fixed several-year normal raised nearly every span, because the
+  right-of-way grows and old clearing counts as new); like-for-like ground over the whole line in the same pass is
+  subtracted first; per span part (the corridor, the strip beside it) the mean is standardised by its own
+  baseline and prewhitened; a two-sided CUSUM per orbit and polarisation (drift 1, threshold 10) accumulates the
+  evidence; a part is in alarm while two orbits are. Measured on the demo line over 1.23 years: beside the
+  corridor 1.8, in it 7.4 raised quiet parts per 100 km a year. The radar raises alone with that rate as p.
 - **Terrain (decision P2):** from MML's open 2 m elevation model and topographic database: a span whose
   corridor is mostly water or radar shadow or layover for the orbits used is `unchecked`; the visit
   cost per span comes from the walk time from the nearest car road, with water and bog flags.

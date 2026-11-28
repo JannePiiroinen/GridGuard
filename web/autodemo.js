@@ -320,7 +320,7 @@
       // The caption bar goes to whichever edge leaves the target more room, so it never covers what it explains.
       // When neither edge is free (the map fills a desktop screen), it stays at the bottom, except on a phone,
       // where it takes the larger side.
-      if (S.bar) {
+      if (S.bar && !(S.holdBar > performance.now())) {  // held while a frame step scrolls (scrollThenSpot)
         const need = S.bar.offsetHeight + 16, above = top, below = innerHeight - bottom;
         const toTop = below < need && (above >= need || (innerWidth <= 760 && above > below));
         S.bar.classList.toggle("ad-top", toTop);
@@ -376,6 +376,18 @@
 
   function scrollFrameTo(el, block = "center") {
     if (el) el.scrollIntoView({ behavior: "smooth", block });
+  }
+
+  // Spots the target while the frame scrolls to it, with the caption bar held where it is until the scroll is over:
+  // the bar takes whichever edge the target leaves free, so a target still sliding made it jump to the top and back.
+  const SCROLL_MS = 650;
+  async function scrollThenSpot(el, tok, opts = {}) {
+    if (!el) return false;
+    S.holdBar = performance.now() + SCROLL_MS + 150;
+    spot(el, { frame: true, pad: opts.pad ?? 10 });
+    scrollFrameTo(el, opts.block || "center");
+    await wait(SCROLL_MS);
+    return live(tok);
   }
 
   // A step may change its caption as it goes (the image step tells what each view is).
@@ -560,7 +572,7 @@
         // line is in view on any screen, a phone's too, and every kind of image shows the same window.
         const view = d.observation && d.observation.geom ? around(d.observation.geom, LOOK_M, LOOK_ALONG_M) : null;
         const seenBy = String((o && o.source) || "").startsWith("sentinel-1") ? "Sentinel-1 radar" : "Sentinel-2";
-        const LEAD = T(1200, 900), ORTHO = T(5800, 5200), OTHER = 1300, SR = T(6200, 5200), END = T(3600, 0);
+        const LEAD = T(1200, 900), ORTHO = T(5800, 5200), OTHER = 1300, SR = T(6200, 5200), END = 3600;
         const SW = SHORT ? [700, 3200, 400, 1200, 400] : [900, 4200, 600, 1600, 700];  // wait, sweep, wait, sweep back, wait
         const SWEEP = SW.reduce((a, b) => a + b, 0);
         out.push({ title: "Look closer", ms: (ortho ? LEAD + ORTHO : 0) + SWEEP + others.length * OTHER + (superres ? SR : 0)
@@ -580,8 +592,9 @@
             const choose = (k) => { const b = button(k); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); };
             const frame = (ms) => { const m = map0(); if (m && view) m.fitBounds(view, { padding: 12, duration: ms, essential: true }); };
             const box = fq("#compare-row .box");
-            scrollFrameTo(box, "start");
+            S.holdBar = performance.now() + LEAD + 150;
             spot(box, { frame: true, pad: 8 });
+            scrollFrameTo(box, "start");
             if (typeof w.setSplit !== "function") return;
             if (ortho) {
               // The whole image box first, then in to the site.
@@ -630,10 +643,6 @@
               frame(0);
               say(`Free data found it on its own; the aerial photo shows what is there. © Maanmittauslaitos`, tok);
             }
-          },
-          leave() {
-            const first = fq("#kinds button");
-            if (first && first.getAttribute("aria-pressed") !== "true") first.click();
           } });
       }
 
@@ -648,8 +657,7 @@
           async enter(tok) {
             if (!(await show("event", tok, t.event_id))) return;
             const list = fq("#sources");
-            scrollFrameTo(list);
-            spot(list, { frame: true, pad: 10 });
+            if (!(await scrollThenSpot(list, tok))) return;
             const items = [...fdoc().querySelectorAll("#sources li")];
             const raised = items.filter((li) => /raised the event/.test(li.textContent)).length;
             const also = items.filter((li) => li.querySelector(".agree")).length - raised;
@@ -688,9 +696,7 @@
         out.push({ title: "Why no register explains it", ms: T(9000, 7500), caption,
           async enter(tok) {
             if (!(await show("event", tok, t.event_id))) return;
-            const box = fq("#why");
-            scrollFrameTo(box);
-            spot(box, { frame: true, pad: 16 });
+            await scrollThenSpot(fq("#why"), tok, { pad: 16 });
           } });
 
         const c = d.event.action_costs || {};
@@ -702,14 +708,12 @@
         if (parts.length) {
           const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}` : parts[0];
           const PICK = T(1500, 1000), KNOWN = T(5200, 5000);
-          out.push({ title: "A person decides", ms: 600 + 3 * PICK + KNOWN + 400,
+          out.push({ title: "A person decides", ms: SCROLL_MS + 3 * PICK + KNOWN + 400,
             caption: `${said.charAt(0).toUpperCase()}${said.slice(1)}. A person decides; nothing is paid before that.`,
             async enter(tok) {
               if (!(await show("event", tok, t.event_id))) return;
               const section = fq("#options");
-              scrollFrameTo(section);
-              spot(section, { frame: true, pad: 10 });
-              await wait(600);
+              if (!(await scrollThenSpot(section, tok))) return;
               const all = [...(fdoc().querySelectorAll("#options .option") || [])];
               const options = all.slice(0, 3);
               const pick = (opt) => {
@@ -751,14 +755,17 @@
         async enter(tok) {
           if (!(await show("event", tok, we.event_id))) return;
           const w = S.frame.contentWindow, doc = fdoc();
-          const box = fq("#compare-row .box");
-          scrollFrameTo(box || fq(".title"), "start");
-          spot(box || fq(".title"), { frame: true, pad: 8 });
+          const box = fq("#compare-row .box") || fq(".title");
+          S.holdBar = performance.now() + 1050;
+          spot(box, { frame: true, pad: 8 });
+          scrollFrameTo(box, "start");
           if (hasOrtho) {
             const b = doc.querySelector('#kinds button[data-kind="orthophoto"]');
             if (b && b.getAttribute("aria-pressed") !== "true") b.click();
-            await wait(900);
-            if (!live(tok)) return;
+          }
+          await wait(900);
+          if (!live(tok)) return;
+          if (hasOrtho) {
             const m = (w.gridguardCompare || [])[0];
             if (m && wview) m.fitBounds(wview, { padding: 12, duration: 2400, essential: true });
           }
@@ -766,10 +773,6 @@
           if (!live(tok)) return;
           say(`The same site does not alarm on every pass. It comes back only when clearly more metal stays: ${threshold}, `
             + `as when containers or wrecks are brought in. The red marks the new metal.`, tok);
-        },
-        leave() {
-          const first = fq("#kinds button");
-          if (first && first.getAttribute("aria-pressed") !== "true") first.click();
         } });
     }
 
@@ -789,9 +792,7 @@
         caption: `${N(D.back.span_id, "red")} was dismissed as nothing there, then the change began again: it is back in the queue, marked so.`,
         async enter(tok) {
           if (!(await show("event", tok, D.back.event_id))) return;
-          const box = fq("#decision");
-          scrollFrameTo(box);
-          spot(box, { frame: true, pad: 8 });
+          await scrollThenSpot(fq("#decision"), tok, { pad: 8 });
         } });
     }
 

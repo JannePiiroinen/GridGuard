@@ -254,6 +254,11 @@ and each session writes only under its own.
 
 ### Janne
 
+- The crisis moment, rehearsed for real on Janne's machine (decision T31, backlog J-2 done): Wi-Fi off, the header
+  turned Isolated, the API wrote one simulated Kinéis row (`016b0ad779...`), the ledger verified 60 of 60, and with
+  Wi-Fi back the mode returned to online with no second row. Earlier the same day, with every outside name blocked in
+  headless Chrome: the morning list, the log verify, an event's reasoning with images and the phone (reloaded fully
+  offline) all worked; only the basemap's style failed, and the map fell back to its offline style.
 - The Kinéis alert, simulated (decision T49): when the API's probe turns isolated it writes one 16-byte
   `outbound` row (11 bytes of alert fields, the first 5 bytes of the ledger head; layout in
   `docs/architecture.md`), `simulated` true, chained by the ledger's trigger; a background check every 15 s means

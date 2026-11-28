@@ -230,6 +230,12 @@ and each session writes only under its own.
   comparisons, about 67,000 naive alarms, 3,550, 356, 57, then 29 spans, 9 unexplained, 6 for a person) and is in
   Atlas as images and a page.
 
+- About 15:15, the autodemo for the video (Petri's notes on the first run): the image step is now calm, about 24 s:
+  zoom in on the finding, a slow sweep of the before and after line across it (on S-HN-068 the scrapyard's metal
+  reaches closer to the line in summer 2026 than in 2025), the other kinds briefly, MML's aerial photo zoomed in,
+  back to the satellite image; the options step is shorter (6.5 s) and, after Janne's PR 58, says no prices.
+  `scripts/record-autodemo.mjs` records a run as an MP4: the first test came out at 1920 x 1080, 30 fps, 103 s.
+
 ### Janne
 
 - The cost calculator is hidden (Janne's call, 28.11.): its worst-case figure for the whole grid would be the

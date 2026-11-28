@@ -245,6 +245,12 @@ and each session writes only under its own.
 
 ### Janne
 
+- The Kinéis alert, simulated (decision T49): when the API's probe turns isolated it writes one 16-byte
+  `outbound` row (11 bytes of alert fields, the first 5 bytes of the ledger head; layout in
+  `docs/architecture.md`), `simulated` true, chained by the ledger's trigger; a background check every 15 s means
+  no screen has to be open. Tested on a copy of the demo database with an unreachable probe: one row in 28 s,
+  payload `016b0ad6ce00000b000139bee3b86cbf`, the chain verified 60 of 60, the health's alert read
+  `kineis` / `sent` / simulated. 50 API tests pass (payload layout, clamping, one alert per turn to isolated).
 - The morning list's header is one row again from 1280 px up (it wrapped into two after the Play button came):
   the line's summary gives way first with an ellipsis, the gaps are tighter, "Waiting for the field" reads
   "Field tasks" and the log head shows 8 hex. Measured in headless Chrome: 66 px high at 1280, 1440 and 1920 px

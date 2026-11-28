@@ -204,6 +204,13 @@ and each session writes only under its own.
 
 ### Janne
 
+- `GET /health` gives the contract's fields: `mode` (online or isolated, from whether the box can open a
+  connection to `HEALTH_PROBE_HOST`, cached 20 s; not claimed without a probe), `data_age_h` and
+  `last_sync` from the newest observation, `pending_reports` (field tasks sent with no report since),
+  `readiness`, `ledger_head`, `alert` (the newest outbound row, else `none`). The control room's bar
+  shows them: "Isolated: working without a network", waiting field tasks, the alert, the log head.
+  Checked: with an unreachable probe the API says isolated and the bar shows it with every other host
+  unresolvable in the browser; restored, online. 35 API unit tests.
 - Continuous monitoring in the control room (T38, T40, T41; Petri's list of 28.11. morning, built to
   #32's contract): each event shows when the change was first seen, the latest free pass, how many
   passes agree and the span's next free pass; each queue card the next free pass with when its result

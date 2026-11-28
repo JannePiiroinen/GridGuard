@@ -91,11 +91,33 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1)
    ```
 
+   **Continuous monitoring (decision T40): every free radar pass compared.** Fetch every Sentinel-1 pass
+   over the line at 10 m since 1.9.2022, one relative orbit at a time, with the weather of each pass
+   (`GG_CDSE_ODATA_URL`, `GG_OPEN_METEO_ARCHIVE_URL` and `GG_OPEN_METEO_FORECAST_URL` in `.env`, no key;
+   about 1,300 processing units the first time, then only the new passes), then compare each pass with the
+   same pixel, orbit and ground state a year earlier and let the evidence of consecutive passes accumulate
+   per span. Rerun both after each new pass.
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1-pass-fetch)
+   ```
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1-pass)
+   ```
+
    Each span's next free Sentinel-1 pass comes from ESA's published acquisition plans
    (`GG_S1_PLANS_PAGE` in `.env`, no key):
 
    ```bash
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1-plans)
+   ```
+
+   How often a free pass covers the whole grid (Fingrid's lines as OpenStreetMap tags them, from the same
+   cached plans; `GG_OVERPASS_URL` in `.env`):
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-coverage)
    ```
 
    Then the explainers: the Finnish Forest Centre's forest-use declarations near the line (open data, no
@@ -155,7 +177,12 @@ layers.
 - © Maanmittauslaitos (National Land Survey of Finland), CC BY 4.0.
 - © OpenStreetMap contributors, ODbL: identifies the demo line and its voltage (the tower positions are
   MML's).
-- Sentinel-1 acquisition plans published by ESA for the Copernicus programme: each span's next free pass.
+- Sentinel-1 acquisition plans published by ESA for the Copernicus programme: each span's next free pass and
+  the whole grid's coverage. The Copernicus Data Space Ecosystem's open catalogue: every past pass and its
+  relative orbit.
+- Weather data by Open-Meteo.com (CC BY 4.0), from ERA5-Land (Copernicus Climate Change Service): the ground
+  state (frozen, wet snow, thawed) of each radar pass.
+- © OpenStreetMap contributors, ODbL: Fingrid's lines as OpenStreetMap tags them, for the whole grid's coverage.
 - Finnish Forest Centre (Suomen metsäkeskus), forest-use declarations, CC BY 4.0: the open register that explains
   felling near the line.
 - *Further sources are added as the engine uses them.*

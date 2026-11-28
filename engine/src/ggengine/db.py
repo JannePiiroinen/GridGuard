@@ -258,7 +258,8 @@ def read_engine_events(conn: psycopg.Connection) -> dict[tuple[str, str], dict]:
     cur = conn.execute(
         """
         SELECT event_id, span_id, layer, obs_id, state, exp_id, explanation_rejected, p, score, queue, level,
-               recommended_action, action_costs, wait_free_until, wait_delay_h
+               recommended_action, action_costs, wait_free_until, wait_delay_h, first_seen_at, last_pass_at,
+               passes_agreeing
         FROM event WHERE NOT simulated ORDER BY event_id
         """
     )
@@ -282,25 +283,28 @@ def write_events(conn: psycopg.Connection, plan: Plan) -> None:
             cur.execute(
                 """
                 INSERT INTO event (span_id, obs_id, layer, state, exp_id, explanation_rejected, p, score, queue,
-                                   level, recommended_action, action_costs, wait_free_until, wait_delay_h, simulated)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, false)
+                                   level, recommended_action, action_costs, wait_free_until, wait_delay_h,
+                                   first_seen_at, last_pass_at, passes_agreeing, simulated)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, false)
                 """,
                 (e.span_id, e.obs_id, e.layer, e.state, e.exp_id, list(e.explanation_rejected), e.p, e.score,
                  e.queue, e.level, e.recommended_action,
-                 Jsonb(e.action_costs) if e.action_costs is not None else None, e.wait_free_until, e.wait_delay_h),
+                 Jsonb(e.action_costs) if e.action_costs is not None else None, e.wait_free_until, e.wait_delay_h,
+                 e.first_seen_at, e.last_pass_at, e.passes_agreeing),
             )
         for event_id, e in plan.updates:
             cur.execute(
                 """
                 UPDATE event
                 SET obs_id = %s, state = %s, exp_id = %s, explanation_rejected = %s, p = %s, score = %s, queue = %s,
-                    level = %s, recommended_action = %s, action_costs = %s, wait_free_until = %s, wait_delay_h = %s
+                    level = %s, recommended_action = %s, action_costs = %s, wait_free_until = %s, wait_delay_h = %s,
+                    first_seen_at = %s, last_pass_at = %s, passes_agreeing = %s
                 WHERE event_id = %s AND NOT simulated
                 """,
                 (e.obs_id, e.state, e.exp_id, list(e.explanation_rejected), e.p, e.score, e.queue, e.level,
                  e.recommended_action,
                  Jsonb(e.action_costs) if e.action_costs is not None else None, e.wait_free_until, e.wait_delay_h,
-                 event_id),
+                 e.first_seen_at, e.last_pass_at, e.passes_agreeing, event_id),
             )
 
 
@@ -349,6 +353,27 @@ def read_explainers(conn: psycopg.Connection, prefixes: tuple[str, ...]) -> list
     ).fetchall()
     return [Explainer(kind, source, wkt.loads(geom), valid_from, valid_to, version, simulated, exp_id)
             for exp_id, kind, source, geom, valid_from, valid_to, version, simulated in rows]
+
+
+def read_watches(conn: psycopg.Connection, source: str) -> dict:
+    """{span_id: Watch} from each span's newest real observation of a per-pass radar summary (overpass.py):
+    an alarm spans t_start (the pass that began it) to t_end (the newest pass), magnitude the passes that agree."""
+    from .events import Watch
+
+    out = {}
+    for sid, obs_id, t0, t1, mag, area in conn.execute(
+        """
+        SELECT DISTINCT ON (span_id) span_id, obs_id, t_start, t_end, magnitude, coalesce(area_m2, 0)
+        FROM observation WHERE source = %s AND NOT simulated
+        ORDER BY span_id, obs_id DESC
+        """,
+        (source,),
+    ).fetchall():
+        if mag is None:
+            continue
+        alarm = area > 0
+        out[sid] = Watch(obs_id, alarm, t0 if alarm else None, t1, int(mag) if alarm else 0)
+    return out
 
 
 def read_changes(conn: psycopg.Connection, source: str) -> dict[str, tuple[str, object, object]]:

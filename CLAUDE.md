@@ -24,9 +24,10 @@ and a person sees only what no one can explain (decisions T36, T40). A task that
 of this funnel, or quietly drops one, is said so in plain words before it is built.
 
 1. **Every free overpass is compared as it arrives.** Sentinel-1 radar (1C and 1D, through cloud and
-   darkness, all year) passes over every span about every one to two days and at worst after about
-   four and a half days (ESA's published plan, measured 28.11.); Sentinel-2 adds every clear scene in
-   the snow-free season and is `unchecked` in winter. Never a once-a-year comparison: the
+   darkness, all year) covers every km of Fingrid's grid as OpenStreetMap tags it (10,767 km): a pass
+   every 24 h median, 39 h mean, and on 95% of the grid at most five days apart (worst 6.5 days; ESA's
+   published plan, measured 28.11. with `gg-coverage`); Sentinel-2 adds every clear scene in the
+   snow-free season and is `unchecked` in winter. Never a once-a-year comparison: the
    summer-to-summer pair only measures the explanation rate.
 2. **An anomaly is a change against the pixel's own normal** for the same orbit, calendar month and
    ground state (frozen, thawed, wet snow), with the median of like-for-like ground in the same

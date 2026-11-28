@@ -37,7 +37,7 @@ ACTIONS = ("wait_free", "image", "visit")
 
 # The fields of an event the engine owns; a rerun updates a row only when one of them differs.
 OWNED = ("obs_id", "state", "exp_id", "explanation_rejected", "p", "score", "queue", "level", "recommended_action",
-         "action_costs", "wait_free_until", "wait_delay_h")
+         "action_costs", "wait_free_until", "wait_delay_h", "first_seen_at", "last_pass_at", "passes_agreeing")
 
 # A span exactly at the threshold is let through, also when rounding puts its score a hair under it. Spans
 # that tie at the threshold all pass, so the hybrid queue can exceed its capacity by the size of the tie.
@@ -108,6 +108,17 @@ class Verdict:
 
 
 @dataclass(frozen=True)
+class Watch:
+    """Where the per-pass radar (overpass.py) stands on one part of a span after the newest free pass."""
+
+    obs_id: int
+    alarm: bool  # at least two relative orbits in alarm at the newest pass
+    first_seen_at: datetime | None  # the pass that began the current alarm
+    last_pass_at: datetime | None  # the newest pass that compared this part of the span
+    passes_agreeing: int  # passes since first_seen_at at which the alarm held
+
+
+@dataclass(frozen=True)
 class SpanInput:
     """One span's newest observation of a layer, with what the decision needs from the span."""
 
@@ -124,6 +135,9 @@ class SpanInput:
     confirmations: tuple[Confirmation, ...] = ()
     water_share: float | None = None  # of the corridor, from the terrain (P-3); None when not measured
     verdict: Verdict | None = None  # None until the explainers have run
+    corridor_watch: Watch | None = None  # the per-pass radar in the corridor: it updates, it does not raise
+    beside_watch: Watch | None = None  # the per-pass radar in the strip beside it: it may raise alone (T40)
+    radar_verdict: Verdict | None = None  # what the explainers say about a change the radar raised alone
 
     @property
     def seen(self) -> bool:
@@ -147,6 +161,9 @@ class Event:
     wait_delay_h: float | None
     exp_id: int | None = None
     explanation_rejected: tuple[str, ...] = ()
+    first_seen_at: datetime | None = None
+    last_pass_at: datetime | None = None
+    passes_agreeing: int | None = None
 
     def owned(self) -> dict:
         return {name: getattr(self, name) for name in OWNED}
@@ -191,8 +208,40 @@ def image_first(image_eur: float, residuals_in_image: int, settles_share: float,
     return image_eur / max(1, residuals_in_image) < settles_share * visit_eur
 
 
-def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: datetime) -> list[Event]:
-    """The events of one layer's observations under `level`, in span order."""
+def radar_part(s: SpanInput) -> str | None:
+    """The part of a span in which the per-pass radar is in alarm: the strip beside it first (the radar's own
+    ground, where it separates best), then the corridor; None when neither is."""
+    if s.beside_watch is not None and s.beside_watch.alarm:
+        return "beside"
+    if s.corridor_watch is not None and s.corridor_watch.alarm:
+        return "corridor"
+    return None
+
+
+def watch_fields(s: SpanInput, raised_by_radar: bool) -> tuple[datetime | None, datetime | None, int | None]:
+    """(first_seen_at, last_pass_at, passes_agreeing) of a span's event from the per-pass radar: the newest free
+    pass that compared the span, and, while the radar is in alarm, when it began and how many passes agree.
+    None when no per-pass radar watches the span."""
+    watches = [w for w in (s.beside_watch, s.corridor_watch) if w is not None]
+    if not watches:
+        return None, None, None
+    last = max((w.last_pass_at for w in watches if w.last_pass_at is not None), default=None)
+    part = radar_part(s)
+    in_alarm = ([s.beside_watch if part == "beside" else s.corridor_watch] if raised_by_radar
+                else [w for w in watches if w.alarm])
+    if not in_alarm:
+        return None, last, 0
+    w = max(in_alarm, key=lambda x: x.passes_agreeing)
+    return w.first_seen_at, last, w.passes_agreeing
+
+
+def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: datetime,
+             radar_rate: dict[str, float] | None = None) -> list[Event]:
+    """The events of one layer's observations under `level`, in span order.
+
+    `radar_rate` is the per-pass radar's measured false alarm rate per span part ("beside", "corridor") and
+    year: a span the radar raises alone (no Sentinel-2 change in its corridor, two orbits in alarm) gets the
+    rate of the part that raised it as p."""
     lv = params.levels[level]
     checked = [s for s in spans if s.seen]
     baseline = [s.changed_m2 for s in checked]
@@ -221,10 +270,25 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
     def explained(s: SpanInput) -> bool:
         return s.verdict is not None and s.verdict.explained
 
+    # The per-pass radar raises alone beside the line (T40): two orbits in alarm, measured to raise few quiet spans.
+    radar_raised: dict[str, str] = {}
+    if radar_rate:
+        for s in spans:
+            part = radar_part(s)
+            if s.span_id not in scored and part is not None and radar_rate.get(part):
+                radar_raised[s.span_id] = part
+                r = radar_rate[part]
+                scored[s.span_id] = (round(r, 6), round(math.log(1 / r), 4), "maintenance")
+
+    def explained(s: SpanInput) -> bool:  # noqa: F811 (the radar's own verdict for what it raised)
+        v = s.radar_verdict if s.span_id in radar_raised else s.verdict
+        return v is not None and v.explained
+
     residuals = [s for s in checked if s.span_id in scored and not explained(s)]
     half = params.image_footprint_m / 2
     out = []
     for s in sorted(spans, key=lambda s: s.span_id):
+        by_radar = s.span_id in radar_raised
         if s.seen and s.span_id not in scored:
             continue  # checked and nothing changed: no event
         visit_eur = s.visit_cost_eur if s.visit_cost_eur is not None else lv.visit_dedicated_eur
@@ -237,7 +301,7 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
             "image": {"eur": lv.image_eur, "delay_h": params.image_delay_h},
             "visit": {"eur": float(visit_eur), "delay_h": params.visit_delay_h},
         }
-        if not s.seen:
+        if not s.seen and not by_radar:
             state, p, score, queue = "unchecked", None, None, "none"
             action = "wait_free" if known_at else None
         elif explained(s):
@@ -252,10 +316,13 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
             else:
                 action = "wait_free" if known_at else "visit"
         waiting = action == "wait_free"
-        named = s.verdict if s.verdict is not None and state != "unchecked" else None
-        out.append(Event(s.span_id, s.obs_id, s.layer, state, p, score, queue, level, action, costs,
-                         known_at if waiting else None, wait_h if waiting else None,
-                         named.exp_id if named else None, named.rejected if named else ()))
+        verdict = s.radar_verdict if by_radar else s.verdict
+        named = verdict if verdict is not None and state != "unchecked" else None
+        first, last, agreeing = watch_fields(s, by_radar)
+        radar_obs = (s.beside_watch if radar_raised.get(s.span_id) == "beside" else s.corridor_watch) if by_radar else None
+        out.append(Event(s.span_id, radar_obs.obs_id if radar_obs else s.obs_id, s.layer, state, p, score, queue,
+                         level, action, costs, known_at if waiting else None, wait_h if waiting else None,
+                         named.exp_id if named else None, named.rejected if named else (), first, last, agreeing))
     return out
 
 

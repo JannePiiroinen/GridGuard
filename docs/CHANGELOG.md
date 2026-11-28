@@ -111,6 +111,27 @@ and each session writes only under its own.
   a clearing year's figure and the whole grid is not cleared in the same year. Not measured: the rule's alarm rate
   when the comparison is run more often than once a year.
 
+- About 09:30, Petri reviewed the whole funnel and found where its focus was lost: the locked core method says
+  every free overpass is compared, but the build order chose Sentinel-2's summer median against the previous
+  summer and the radar's monthly mosaics, with the per-overpass radar deferred "if time is left", and every
+  later session (the night's five explorations and this morning's "per year" correction included) measured
+  inside that yearly frame. The control room even promised that the next free pass checks a change again,
+  while no engine step compared it. Decided (T40): continuous monitoring, every free overpass compared as it
+  arrives; the summer pair only measures the explanation rate. Decided (T41): GridGuard is Petri's plan, a
+  change is announced and Janne builds to it, nobody waits for an OK. T37, T38 (option A, `dismiss`), P6 and P7
+  (edited to T40) and P8 decided; no draft is open. The funnel is now at the top of `CLAUDE.md`, and every
+  session checks its tasks against it. The backlog is reordered: the per-overpass radar (P-2), the whole grid's
+  coverage (P-13), Sentinel-2 per clear scene (P-14), the control room's image views (P-15), then cases (P-12);
+  P-11 (earlier summer pairs as the baseline) is dropped, replaced by P-14.
+  Measured from ESA's published Sentinel-1C and 1D plan (28.11. 07:00 to 18.12. 19:17 UTC, 2,161 IW
+  acquisitions, the engine's own plan reader): every span of the demo line is covered 8 or 9 times in 20.5
+  days, the gap between free passes is 24 h median, 46 h mean and 109 h at worst; seven satellite and relative
+  orbit pairs cover the line. Twelve places from Helsinki to Utsjoki get 8 to 23 passes in the same window,
+  the worst gap 37 to 120 h, more often in the north. The processing cost for the whole grid, as arithmetic
+  from the demo line's measured 106 PU a year for two orbits: about 36,000 PU a year for two orbits and about
+  90,000 for all five, against the free tier's 120,000 a year; the grid's corridors with their reference
+  strips are about 3,500 km2 (the demo line's 10.4 km2 for 44 km, scaled).
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

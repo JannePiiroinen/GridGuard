@@ -4,8 +4,8 @@ The architecture as prose, the engine's formulas, and **the contract between the
 model and the API.** Source: the Atlas document `CASSINI-2026-TOTEUTUSSUUNNITELMA` v2 (25.11.2026),
 sections 3 to 6, and the decisions of 26.11.2026 (T12 readiness levels, T13 EU space signals) in
 [`DECISIONS.md`](DECISIONS.md). From the first commit on this file is the contract the code follows; a change to it
-follows [`CLAUDE.md`](../CLAUDE.md) (a line "Muutos sopimukseen:" in the Atlas thread, the other
-person's OK, a pull request of its own).
+follows [`CLAUDE.md`](../CLAUDE.md) (a line "Muutos sopimukseen:" in the Atlas thread and on the code
+channel, a pull request of its own; Janne builds to it, nobody waits for an OK, decision T41).
 
 Status: **proposal**, fixed by Petri and Janne together in the first hour on Friday 27.11.
 

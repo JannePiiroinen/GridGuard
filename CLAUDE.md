@@ -17,6 +17,32 @@ compared with the earlier entries, and most of this file's rules exist because o
 The team's plan, timeline, thread, documents and files live in the team's Atlas workspace
 `cassini-2026`, which every team member's Claude reads and writes.
 
+## The funnel: every task is checked against it
+
+GridGuard is **continuous monitoring of the whole transmission grid** (about 15,000 km) with free data,
+and a person sees only what no one can explain (decisions T36, T40). A task that does not serve a rung
+of this funnel, or quietly drops one, is said so in plain words before it is built.
+
+1. **Every free overpass is compared as it arrives.** Sentinel-1 radar (1C and 1D, through cloud and
+   darkness, all year) passes over every span about every one to two days and at worst after about
+   four and a half days (ESA's published plan, measured 28.11.); Sentinel-2 adds every clear scene in
+   the snow-free season and is `unchecked` in winter. Never a once-a-year comparison: the
+   summer-to-summer pair only measures the explanation rate.
+2. **An anomaly is a change against the pixel's own normal** for the same orbit, calendar month and
+   ground state (frozen, thawed, wet snow), with the median of like-for-like ground in the same
+   overpass subtracted, and kept only when it repeats on consecutive passes. Each pass updates the
+   span's event in place.
+3. **The known is explained away:** the open registers (forest-use declarations first) and the
+   operator's own work list (internal, simulated in the demo), each claim checked against the change
+   (where, when, what kind). Runs of routine clearing become one question to the planner.
+4. **A person sees only the residual,** with the views that let them decide in seconds: the change
+   itself, before and after images processed in several ways, the span's history, and the next free
+   overpass ("next free look in 72 h") beside a faster paid check. A person can dismiss a finding with
+   a reason, and that is how false alarms are counted.
+5. **Paid only for the residual:** an ICEYE image, a drone (roadmap) or a visit, priced per span.
+
+What free data cannot see (under one pixel, the challenge's 2 x 2 x 1 m) is said, never claimed.
+
 ## Where the truth is
 
 | What | Where |
@@ -89,8 +115,10 @@ together (decision T3 and the first rows of `docs/BACKLOG.md`).
 
 - **A session edits only its own person's area.** If the other area needs a change, the session writes
   a line in the Atlas thread instead of editing it.
-- **A shared file changes in a pull request of its own,** after a line in the Atlas thread that starts
-  "Muutos sopimukseen:" and says what and why, and after the other person's OK (a reply or a 👍).
+- **GridGuard is Petri's plan (decision T41).** A shared file or a contract change goes in a pull
+  request of its own, announced in the Atlas thread with a line that starts "Muutos sopimukseen:" and
+  says what and why, and on the code channel; it is merged and Janne builds to it. Nobody waits for an
+  OK or a 👍.
 - **The database is the seam.** The engine writes spans, observations, explainers and events; the API
   reads them and writes field reports and actions. Neither side reaches into the other's code.
 - **Seed rows first.** Janne's UI starts on seed rows that follow the contract, so it never waits for
@@ -220,6 +248,8 @@ coders read it; the rest of the team does not.
    `since` set to the newest line already read, and the other person's status document
    (`CASSINI-2026-TILANNE-PETRI` or `-JANNE`). Tell the person in a few lines where the team is, what
    the other person is doing and needs, and what their own next item on the timeline is.
+5. **The funnel:** check the session's tasks against "The funnel" above and say plainly if a task
+   drops or bends a rung.
 
 ## Session end
 

@@ -1117,3 +1117,51 @@ def spans(bbox: str | None = Query(None, description="min_lon,min_lat,max_lon,ma
             for row in rows
         ],
     }
+
+
+# The open registers (and the operator's work list, simulated) the engine checks every change against, for the
+# map: each entry's geometry simplified to SIMPLIFY_M metres, which the eye cannot tell from the original at any
+# zoom the control room uses. The engine's matching uses the full geometry in the database; this is a view.
+SIMPLIFY_M = 2.0
+EXPLAINER_PROPERTIES = ("exp_id", "kind", "source", "valid_from", "valid_to", "simulated")
+
+EXPLAINERS_SQL = f"""
+    SELECT {", ".join(EXPLAINER_PROPERTIES)},
+           ST_AsGeoJSON(ST_Transform(ST_SimplifyPreserveTopology(geom, {SIMPLIFY_M}), 4326), 6)::json AS geometry
+    FROM explainer
+    WHERE geom IS NOT NULL
+      AND (%(kind)s::text IS NULL OR kind = %(kind)s::text)
+      AND (%(bbox)s::boolean IS FALSE
+           OR ST_Intersects(geom, ST_Transform(
+                  ST_MakeEnvelope(%(min_lon)s, %(min_lat)s, %(max_lon)s, %(max_lat)s, 4326), 3067)))
+    ORDER BY kind, exp_id
+"""
+
+
+def explainer_feature(row: dict) -> dict:
+    """One register entry as a GeoJSON feature: its kind, its source id, when it is valid, simulated or not."""
+    return {
+        "type": "Feature",
+        "id": row["exp_id"],
+        "geometry": row["geometry"],
+        "properties": {key: json_value(row[key]) for key in EXPLAINER_PROPERTIES},
+    }
+
+
+@app.get("/explainers")
+def explainers(
+    bbox: str | None = Query(None, description="min_lon,min_lat,max_lon,max_lat (EPSG:4326)"),
+    kind: str | None = Query(None, description="one kind only, e.g. forest_use_declaration"),
+) -> dict:
+    """Every register entry the engine checks a change against, as a GeoJSON FeatureCollection (read-only)."""
+    try:
+        box = parse_bbox(bbox)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    params = {
+        "kind": kind or None,
+        "bbox": box is not None,
+        **dict(zip(("min_lon", "min_lat", "max_lon", "max_lat"), box or (0, 0, 0, 0))),
+    }
+    rows = query(EXPLAINERS_SQL, params)
+    return {"type": "FeatureCollection", "features": [explainer_feature(row) for row in rows]}

@@ -222,6 +222,7 @@ the line's code in the id (`S-HN-001`, `T-NR-065`, decision T43).
 | Route | Returns |
 |---|---|
 | `GET /spans?bbox=` | spans for the map, with the terrain fields and the next free pass |
+| `GET /explainers?bbox=&kind=` | every register entry the engine checks a change against, as GeoJSON for the map: `exp_id`, `kind`, `source`, `valid_from`, `valid_to`, `simulated`; each geometry simplified to 2 m for drawing only (the engine matches on the full geometry). Read-only; added 28.11. for the autodemo's register walk |
 | `GET /events?state=&queue=&since=` | events |
 | `GET /queue/maintenance`, `GET /queue/hybrid` | the ordered list, each with its reason, data age, recommended action and price; `?level=` previews the list at another readiness level without changing it |
 | `GET /readiness` | the current readiness level, who set it, when and why |
@@ -268,30 +269,39 @@ at any moment and go on with the mouse.
   sets its whole view, so stepping back shows the same as going forward. Stop, Esc, or any click or wheel on the
   page outside the caption bar stops the demo and leaves the page as it is to explore (on an event, that event's
   own page); Play starts again from the first step.
-- **Pace.** About 8 seconds a step, about 90 seconds in all (the stage demo's slot is about 80). A caption bar at
-  the bottom shows the step's text, step n of N, Pause and Stop. Captions are in English.
+- **Pace.** About 8 seconds a step, the register walk and the image step longer, about two minutes in all (the
+  stage demo's slot is about 80 seconds and has its own click path). A caption bar at the bottom shows the step's
+  text, step n of N, Pause and Stop. Captions are in English.
 - **Steps**, each skipped when the stack has nothing for it:
   1. The map flies from all of Finland to every line. "GridGuard watches {lines}: {spans} spans, {km} km. Every
      free Sentinel-1 pass is compared the moment it arrives; the next one is in {h} h."
   2. The "This pass" rows light up one by one. "Right now {changed} spans show a change. Open registers explain
      {explained}, later passes no longer raise {retired}, and {queued} reach a person."
-  3. One explained span far from any finding is highlighted on the map (a forest-use declaration when there is
-     one). "Most change has a reason. Here a {explainer kind} covers it: where, when and what kind all match."
-  4. The top card of the queue is highlighted. "A person sees only what no one can explain: {queued} findings,
+  3. Every open register on the map (`GET /explainers`; skipped when the service has no such route): all of them
+     along the lines, then the view zooms to where most kinds of register meet the line and each register lights
+     in turn. "Each change is checked against the open registers: {entries} entries from {n} registers", then per
+     register "{count} {register} from {publisher}" and what it can explain; a simulated register says so.
+  4. One explained span far from any finding (a forest-use declaration when there is one): the declaration's area
+     and the change inside it are drawn, with the declaration's id and validity and the change's dates. "Most
+     change has a reason. A {register} from {publisher} covers this one: the change lies inside it, came after it
+     and is the kind it declares."
+  5. The top card of the queue is highlighted. "A person sees only what no one can explain: {queued} findings,
      each with its cheapest next step."
-  5. That card's event opens. "{span}: {label}. First seen {first_seen_at}, {passes_agreeing} passes agree."
-  6. Look closer, calmly (about 24 seconds): the true-colour comparison zooms in on the finding and the before and
-     after line moves slowly across it, from mostly the earlier summer to mostly the later one, and back to the
-     middle; then each other kind of image for about a second; then MML's aerial photo, zoomed in on the finding;
-     then back to the satellite image. The caption changes with each part.
-  7. The reasoning: the explainers tried and why each was rejected. "{n} register entries checked; none explains
-     it, and why."
-  8. The options, one by one. "The next free look in {h} h at no cost, an ICEYE image in about {delay_h} h for
-     {eur} EUR or a crew for {eur} EUR." Hours, never days (T40).
-  9. Log verify runs. "Every decision is chained in a tamper-evident log: {checked} links verified."
-  10. An event with `changed_since_dismissed`, if any, opens. "Dismissed, then changed again: the site watch
+  6. That card's event opens. "{span}: {label}. First seen {first_seen_at}, {passes_agreeing} passes agree."
+  7. Look closer, calmly (about 25 seconds): MML's aerial photo first, framed 110 m on either side of the observed change so
+     what stands beside and under the line is in view on any screen; then the true-colour comparison of the same
+     window with the before and after line moving slowly across it and back; then each other kind of image for
+     about a second; then the aerial photo again. The caption changes with each part.
+  8. Every free measurement on the span, side by side, with the event page's own verdict for each: "{n} free
+     measurements on this span: {raised} raised it, {also} more see a change and {quiet} see none."
+  9. The reasoning. "Checked against every register: {what of each register touches the span}", and why none
+     explains it.
+  10. The options, one by one. "The next free look in {h} h at no cost, an ICEYE image in about {delay_h} h or a
+      crew in about {delay_h} h." Hours, never days (T40); no prices (Janne, PR 58).
+  11. Log verify runs. "Every decision is chained in a tamper-evident log: {checked} links verified."
+  12. An event with `changed_since_dismissed`, if any, opens. "Dismissed, then changed again: the site watch
       brings it back."
-  11. Back on the morning list. "Your turn: click any span, or press Play to watch again."
+  13. Back on the morning list. "Your turn: click any span, or press Play to watch again."
 - The event's page opens in a frame above the morning list (`web/autodemo.js`), so the walk never reloads the page;
   `?autodemo=1` in the address starts it on load. `node scripts/record-autodemo.mjs` records one run as a 1920 x
   1080 MP4 (headless Chrome and ffmpeg) for the stage demo's recorded fallback; rerun it after any change to the

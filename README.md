@@ -235,6 +235,10 @@ autodemo as an MP4 (1920 x 1080), the stage demo's recorded fallback.
 - © OpenStreetMap contributors, ODbL: Fingrid's lines as OpenStreetMap tags them, for the whole grid's coverage.
 - Finnish Forest Centre (Suomen metsäkeskus), forest-use declarations, CC BY 4.0: the open register that explains
   felling near the line.
+- Finnish Food Authority (Ruokavirasto), agricultural parcels, CC BY 4.0: farming explains a change on its field.
+- Finnish Environment Institute (SYKE), soil extraction permits, CC BY 4.0, and building permits from the Ryhti
+  register (the service names no licence; attributed to SYKE): a permitted pit or building site explains work
+  beside the line, never what stands in the right-of-way.
 - *Further sources are added as the engine uses them.*
 
 ## AI tools used

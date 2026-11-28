@@ -177,6 +177,31 @@ and each session writes only under its own.
   Not done: the per-pass history rows for a chart (each pass's evidence per span), and the radar's pixels inside
   a span part (the alarm names the part, not the pixels).
 
+- P-14 done: **Sentinel-2 per clear scene** (`gg-layers s2-scene-fetch`, `gg-layers s2-scene`, `engine/src/ggengine/scenes.py`).
+  Every Sentinel-2 L2A day of each snow-free season (1 May to 31 October) over the line from the free CDSE
+  catalogue, clouded at most 80%: 600 days in 2019-2026 (68 to 86 a season), clear-ground NDMI at 20 m per day
+  (scene classes 4 and 5 only), 176 requests, about 120 PU. The rule: each clear observation against the same
+  pixel's median in the same half month (and its neighbours) of at least four EARLIER summers; per day the median
+  deviation of like-for-like ground over the whole line subtracted; z by the pixel's spread in the other summers;
+  a pixel changed when it falls at least 4 spreads and 0.12 below its normal and the drop lasts (at least two later
+  clear observations, their median low, 60% of all from the first low one on low); a span part in alarm with a
+  patch of at least 0.12 ha. Measured per summer on the demo line (corridor spans raised / strips beside raised):
+  2023 0 / 6, 2024 0 / 5, 2025 0 / 16, 2026 55 / 32. So in the ordinary summers, the dry 2023 included (where the
+  summer-pair rule raised 109 spans), no corridor span is raised at all; 2026 is the clearing year. What failed
+  first, measured: two consecutive low observations without the lasting test raised 90 to 105 of the 131 strips
+  every summer (cloud shadow and haze the scene classifier calls clear). In 2026 the per-scene alarm and the
+  summer pair agree on 49 spans; 6 only per scene (among them S-061, which the radar raised alone in November), 24
+  only by the summer pair (changes that do not last through the season). With open data only, 10 of the 55
+  lasting changes are explained: 45 unexplained in a clearing year on 44 km, the grid companies' own clearing in
+  the 110 kV opening that the operator's work list or one question per run settles.
+  The events now take their alarm from it (the summer pair stays the measure of the explanation rate, unchanged
+  above): a declaration is judged at the day the change was first seen; every event says since which clear scene.
+  An unexplained event raised by the summer pair whose span the per-scene layer checked and found no lasting
+  change in is taken out of every queue (kept, never deleted, the change in the ledger): S-029, S-037, S-131. Local
+  database: 4 unexplained in the maintenance queue (S-027 wider than declared, S-035, S-040 another kind than
+  declared, S-084 raised by the radar on 7.11.), 1 unchecked (the lake); 9.1 per 100 km a year with the simulated
+  work list. A rerun writes nothing; `ledger_verify()` checked 458 links, none bad. 131 tests.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

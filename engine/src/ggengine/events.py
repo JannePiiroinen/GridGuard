@@ -138,6 +138,7 @@ class SpanInput:
     corridor_watch: Watch | None = None  # the per-pass radar in the corridor: it updates, it does not raise
     beside_watch: Watch | None = None  # the per-pass radar in the strip beside it: it may raise alone (T40)
     radar_verdict: Verdict | None = None  # what the explainers say about a change the radar raised alone
+    seen_at: datetime | None = None  # the clear scene that first showed the change, when the layer is per scene
 
     @property
     def seen(self) -> bool:
@@ -224,15 +225,17 @@ def watch_fields(s: SpanInput, raised_by_radar: bool) -> tuple[datetime | None, 
     None when no per-pass radar watches the span."""
     watches = [w for w in (s.beside_watch, s.corridor_watch) if w is not None]
     if not watches:
-        return None, None, None
+        return (s.seen_at if not raised_by_radar else None), None, None
     last = max((w.last_pass_at for w in watches if w.last_pass_at is not None), default=None)
     part = radar_part(s)
     in_alarm = ([s.beside_watch if part == "beside" else s.corridor_watch] if raised_by_radar
                 else [w for w in watches if w.alarm])
+    seen = s.seen_at if not raised_by_radar else None
     if not in_alarm:
-        return None, last, 0
+        return seen, last, 0
     w = max(in_alarm, key=lambda x: x.passes_agreeing)
-    return w.first_seen_at, last, w.passes_agreeing
+    first = min((t for t in (seen, w.first_seen_at) if t is not None), default=None)
+    return first, last, w.passes_agreeing
 
 
 def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: datetime,

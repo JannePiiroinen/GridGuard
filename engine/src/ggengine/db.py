@@ -355,6 +355,32 @@ def read_explainers(conn: psycopg.Connection, prefixes: tuple[str, ...]) -> list
             for exp_id, kind, source, geom, valid_from, valid_to, version, simulated in rows]
 
 
+def retire_unconfirmed(conn: psycopg.Connection, span_ids: list[str], old_source: str, new_source: str) -> list[str]:
+    """Takes out of every queue the unexplained events raised by `old_source` whose span `new_source` has checked
+    and found no lasting change in. The event is kept (it is never deleted) and the change is in the ledger.
+    Returns the spans taken out."""
+    if not span_ids:
+        return []
+    rows = conn.execute(
+        """
+        WITH checked AS (
+            SELECT DISTINCT ON (span_id) span_id, magnitude, coalesce(area_m2, 0) AS area
+            FROM observation WHERE source = %s AND NOT simulated ORDER BY span_id, obs_id DESC
+        )
+        UPDATE event e SET queue = 'none', recommended_action = NULL, action_costs = NULL,
+                           wait_free_until = NULL, wait_delay_h = NULL
+        FROM observation o, checked c
+        WHERE e.obs_id = o.obs_id AND o.source = %s AND c.span_id = e.span_id
+          AND c.magnitude IS NOT NULL AND c.area = 0
+          AND e.span_id = ANY(%s) AND NOT e.simulated AND e.state = 'unexplained' AND e.queue <> 'none'
+        RETURNING e.span_id
+        """,
+        (new_source, old_source, span_ids),
+    ).fetchall()
+    conn.commit()
+    return sorted(r[0] for r in rows)
+
+
 def read_watches(conn: psycopg.Connection, source: str) -> dict:
     """{span_id: Watch} from each span's newest real observation of a per-pass radar summary (overpass.py):
     an alarm spans t_start (the pass that began it) to t_end (the newest pass), magnitude the passes that agree."""

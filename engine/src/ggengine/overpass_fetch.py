@@ -125,6 +125,115 @@ def fetch_catalogue(polygon_wkt_ll: str, t0: date, t1: date, cache: Path) -> lis
     return out
 
 
+S2_PRODUCT_TYPE = "S2MSI2A"
+S2_MAX_CLOUD = 80.0  # a scene clouded over more than this share carries almost nothing over a narrow corridor
+
+# Per clear day: NDMI ((B8A - B11) / (B8A + B11)) encoded as UINT16 v = (NDMI + 1) * 30000 + 1, 0 where the pixel
+# is not clear ground (scene classes 4 vegetation and 5 not vegetated only). Only the listed days are kept.
+EVAL_S2_SCENES = """//VERSION=3
+function setup() {
+  return {input: [{bands: ["B8A", "B11", "SCL", "dataMask"]}],
+          output: {id: "default", bands: __NS__, sampleType: "UINT16"}, mosaicking: "ORBIT"};
+}
+var DAYS = __DAYS__;
+function preProcessScenes(collections) {
+  collections.scenes.orbits = collections.scenes.orbits.filter(function (o) {
+    return DAYS.indexOf(o.dateFrom.substr(0, 10)) >= 0;
+  });
+  return collections;
+}
+function updateOutputMetadata(scenes, inputMetadata, outputMetadata) {
+  outputMetadata.userData = {days: scenes.map(function (s) { return s.date.toISOString(); })};
+}
+function evaluatePixel(samples) {
+  var out = new Array(__NS__).fill(0);
+  for (var i = 0; i < samples.length && i < __NS__; i++) {
+    var s = samples[i];
+    if (s.dataMask !== 1 || (s.SCL !== 4 && s.SCL !== 5) || !(s.B8A + s.B11 > 0)) continue;
+    var v = (s.B8A - s.B11) / (s.B8A + s.B11);
+    out[i] = Math.max(1, Math.min(65535, Math.round((v + 1) * 30000) + 1));
+  }
+  return out;
+}
+"""
+
+
+def parse_s2_catalogue(products: list[dict], max_cloud: float = S2_MAX_CLOUD) -> list[str]:
+    """The UTC days with a Sentinel-2 L2A product over the area clouded at most max_cloud percent."""
+    days = set()
+    for p in products:
+        at = {a["Name"]: a.get("Value") for a in p.get("Attributes", [])}
+        cloud = at.get("cloudCover")
+        if cloud is not None and float(cloud) > max_cloud:
+            continue
+        days.add(p["ContentDate"]["Start"][:10])
+    return sorted(days)
+
+
+def fetch_s2_catalogue(polygon_wkt_ll: str, t0: date, t1: date, cache: Path) -> list[dict]:
+    """CDSE OData products of type S2MSI2A intersecting the polygon with a start in [t0, t1), cached as JSON."""
+    if cache.exists():
+        return json.loads(cache.read_text())
+    flt = (f"Collection/Name eq 'SENTINEL-2' and OData.CSC.Intersects(area=geography'SRID=4326;{polygon_wkt_ll}') "
+           f"and ContentDate/Start ge {t0.isoformat()}T00:00:00.000Z and ContentDate/Start lt {t1.isoformat()}T00:00:00.000Z "
+           "and Attributes/OData.CSC.StringAttribute/any(a:a/Name eq 'productType' "
+           f"and a/OData.CSC.StringAttribute/Value eq '{S2_PRODUCT_TYPE}')")
+    url = env("GG_CDSE_ODATA_URL") + "?" + urllib.parse.urlencode(
+        {"$filter": flt, "$expand": "Attributes", "$top": "1000", "$orderby": "ContentDate/Start asc"})
+    out: list[dict] = []
+    while url:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+            page = json.load(resp)
+        out += page.get("value", [])
+        url = page.get("@odata.nextLink")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(out))
+    return out
+
+
+def decode_ndmi(stack: np.ndarray) -> np.ndarray:
+    """UINT16 (NDMI + 1) * 30000 + 1 to float NDMI, NaN where 0 (not clear ground)."""
+    out = (stack.astype(np.float32) - 1.0) / 30000.0 - 1.0
+    out[stack == 0] = np.nan
+    return out
+
+
+def scenes_request(box: Box, days: list[str]) -> dict:
+    t0 = min(days)
+    t1 = (date.fromisoformat(max(days)) + timedelta(days=1)).isoformat()
+    evalscript = EVAL_S2_SCENES.replace("__NS__", str(len(days))).replace("__DAYS__", json.dumps(sorted(days)))
+    return {
+        "input": {
+            "bounds": {"bbox": [box.minx, box.miny, box.maxx, box.maxy], "properties": {"crs": CRS_URL}},
+            "data": [{"type": "sentinel-2-l2a",
+                      "dataFilter": {"timeRange": {"from": f"{t0}T00:00:00Z", "to": f"{t1}T00:00:00Z"},
+                                     "maxCloudCoverage": S2_MAX_CLOUD}}],
+        },
+        "output": {
+            "width": int(round((box.maxx - box.minx) / 20.0)),
+            "height": int(round((box.maxy - box.miny) / 20.0)),
+            "responses": [{"identifier": "default", "format": {"type": "image/tiff"}},
+                          {"identifier": "userdata", "format": {"type": "application/json"}}],
+        },
+        "evalscript": evalscript,
+    }
+
+
+def fetch_scenes(client: Cdse, box: Box, days: list[str], folder: Path, tag: str) -> tuple[Path, list[str]]:
+    """One tile's clear-ground NDMI per Sentinel-2 day, cached as `<tag>.tif` with the band order in `<tag>.json`."""
+    tif, meta = folder / f"{tag}.tif", folder / f"{tag}.json"
+    if tif.exists() and meta.exists():
+        return tif, json.loads(meta.read_text())["days"]
+    tiff, got = read_tar(client.process(scenes_request(box, days), accept="application/tar"))
+    folder.mkdir(parents=True, exist_ok=True)
+    part = tif.with_suffix(".tif.part")
+    part.write_bytes(tiff)
+    part.rename(tif)
+    meta.write_text(json.dumps({"days": got, "asked": sorted(days)}))
+    return tif, got
+
+
 def decode_db(stack: np.ndarray) -> np.ndarray:
     """UINT16 (dB + 50) * 1000 to float dB, NaN where 0."""
     out = stack.astype(np.float32) / 1000.0 - 50.0

@@ -24,8 +24,11 @@ boundary T14). Nothing here is locked before the team's approval.
 one can explain, with the price of every visit; when the readiness level rises, the same list from
 the same program becomes the grid's protection.
 
-**The core method (decision T36):** the whole transmission grid, about 15,000 km, is scanned whenever
-free satellite data arrives; an anomaly is a change against each pixel's own normal for the season and
+**The core method (decisions T36, T40):** the whole transmission grid, about 15,000 km, is scanned whenever
+free satellite data arrives: every Sentinel-1 overpass (about every one to two days on every span, at worst
+about four and a half days, from ESA's published plan) and every clear Sentinel-2 scene in the snow-free
+season is compared as it arrives, and the control room shows when the next free look comes so a person can
+wait for it or order a faster check; an anomaly is a change against each pixel's own normal for the season and
 the ground state; it is screened by open registers, declarations and the operator's own work list; only
 the unexplained residual at critical sites is investigated, with an image, a drone or a visit. The demo
 line is one section of that grid. The hands-on demo shows all three users: the engine, the control room
@@ -94,7 +97,7 @@ crisis.
   new line; without them about 20%. The simulated own work list explains the right-of-way by
   definition, so its share is not given as a measured number. Measured again with the weekend's engine.
 - Cost per km per year.
-- False alarms per 100 km per month.
+- False alarms per 100 km a year, counted from the findings a person dismissed with a reason (decision T38).
 - Delay from a change to a verified event.
 - Detection share against harvests confirmed independently (decision T16): a Sentinel-2
   moisture-index drop with Global Forest Watch loss, never the declarations, which only explain.

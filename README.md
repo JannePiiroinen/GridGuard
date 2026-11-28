@@ -16,19 +16,56 @@ Every line of code in this repository was written during the hackathon weekend, 
 
 ## The problem
 
-*To be written at the event.*
+Fingrid's transmission grid is about 14,000 to 15,000 km of lines, most of it through forest and past fields. Around it the
+ground changes every day: felling, farming, building, gravel pits, storage yards. Almost all of it has an ordinary,
+lawful explanation, but a change in a line's right-of-way can also be a risk to the line, and nobody can look at
+all of it every week. Paid satellite images and field visits cost hundreds of euros each, so the question is not
+how to see more, but how to spend a person's attention and the paid looks only where no one can explain what was
+seen.
 
 ## What GridGuard does
 
-*To be written at the event:* the morning list, the three states (explained, unexplained, unchecked),
-the two queues, the cost per visit, and the three readiness levels that turn the same list from a
-peacetime inspection screen into the grid's protection.
+GridGuard is a cost funnel for the whole grid, run on every free satellite pass:
+
+1. **Every free pass is compared as it arrives.** Each Sentinel-1 radar pass (through cloud and darkness, all year)
+   and, in the snow-free season, each clear Sentinel-2 scene is compared with the same pixel's own normal for the same orbit, season and
+   ground state, and a change is kept only when consecutive passes agree.
+2. **The known is explained away.** Each change is checked against the open registers (forest-use declarations,
+   field parcels, building and soil-extraction permits): where, when and what kind must all fit. Lying near a
+   register entry explains nothing.
+3. **A person sees only the residual** in the control room's morning list, ordered in two queues (a cheap maintenance
+   queue for visits already planned, and a hybrid queue where several sources agree), each with its reason, its data
+   age and the next free pass in hours. Each finding opens on its reasoning: the change in several image views,
+   every free measurement on the span, every register checked and why none explains it.
+4. **A person decides** between waiting for the next free look, a paid ICEYE image, a crew, "No action: known site"
+   (the site's present state becomes its normal and it comes back only when clearly more appears, never counted as a
+   false alarm) and "Nothing there" (a dismissal with a reason, counted as a false alarm). Nothing is paid or sent
+   before that.
+5. **Every change and every decision is chained** in a tamper-evident log the control room verifies on demand.
+
+Three readiness levels (normal conditions, disturbance, exceptional conditions), set only by a person, change the
+queues' capacities and how far an explainer is trusted. The field engineer's phone view shows only the place, the
+towers and what to check, and works offline. When the box loses its network it says so, keeps working on the data
+it has, and queues a short alert for a satellite IoT link (simulated). A span whose data is missing, too old or
+disturbed is `unchecked`, never `explained`.
 
 ## How space data is used
 
-*To be written at the event:* Sentinel-1 GRD from the Copernicus Data Space Ecosystem, Galileo for
-the field confirmation's position, Kinéis satellite IoT for the alert when networks are cut, and
-ICEYE as paid imagery priced only for what stays unexplained.
+- **Sentinel-1 GRD** (Copernicus Data Space Ecosystem): every pass over the lines at 10 m since September 2022, per
+  relative orbit, compared pass by pass; the persistent metal in each right-of-way and its growth (the site watch);
+  the radar view of a finding.
+- **Sentinel-2 L2A** (Copernicus Data Space Ecosystem): the summer medians of a moisture index (the change measure),
+  every clear scene, bare ground in the right-of-way, and the true-colour, false-colour and best-scene views.
+- **ESA's published Sentinel-1 acquisition plans:** each span's next free pass, said in hours, and how often a free
+  pass covers the whole grid.
+- **ICEYE:** the paid radar image a person may order for what stays unexplained, through a mock adapter with ICEYE's
+  published tiers and times; no image is ordered or delivered in the demo.
+- **Kinéis satellite IoT:** a 16-byte alert when the box is isolated, simulated and marked so.
+- **Galileo OSNMA** for an authenticated field position is on the roadmap; the field view uses the phone's own
+  position and says its accuracy.
+- **Not from space but beside it:** MML's 0.5 m aerial photo shows what stands at a finding; a super-resolution view of
+  Sentinel-2 is shown as experimental and simulated, because the team's own test found such models see no more than
+  interpolation.
 
 ## Run it
 
@@ -198,8 +235,8 @@ layers.
 ## The hosted live demo
 
 The control room runs as a live demo at https://gridguard.sunrisesoftware.app (decisions T53 to T55): a visitor's first view is the autodemo,
-which walks the funnel by itself in about 90 seconds; a click hands the control room over, and Play starts the tour
-again. Decisions a visitor makes are kept for the hour: the server restores the demo database every hour. The same
+which walks the funnel by itself in under three minutes; a click hands the control room over, and Play starts the
+tour again. `?tour=short` plays the short tour of the pitch's video (under two minutes). Decisions a visitor makes are kept for the hour: the server restores the demo database every hour. The same
 stack as above, behind one origin for a tunnel (`deploy/`):
 
 ```bash
@@ -215,11 +252,34 @@ autodemo as an MP4 (1920 x 1080), the stage demo's recorded fallback.
 
 ## What is real and what is simulated
 
-*To be written at the event.* Every simulated layer is marked in the product as well.
+On the hosted demo and the pitch's video, the data is that of the engine's run of 28.11.2026 (version #61) over two of
+Fingrid's 110 kV lines (167 spans, 42 km), with observations from June 2025 to 26 November 2026.
+
+| Real | Simulated or estimated, and marked so |
+|---|---|
+| The lines, towers and spans (MML's topographic database, OpenStreetMap for the lines' names and voltages) | Each span's criticality (the operator's own weight; all 167 marked simulated) |
+| Every observation (1,519 rows) from Sentinel-1 and Sentinel-2 | The super-resolution view (9 images, `simulated` in the database and on screen) |
+| Every event (32: 23 explained, 9 unexplained) and its reasoning, written by the engine | The ICEYE order: a mock adapter with ICEYE's published tiers and times; nothing is ordered |
+| The register entries (1,221) from four open registers | The Kinéis alert when the box is isolated |
+| The before and after images (Sentinel-2, Sentinel-1, MML's aerial photo) | Prices, capacities and the price of a miss (`data/cost_params.json`, estimates; the control room shows no prices) |
+| Each span's next free pass from ESA's plans | The drone, shown as a concept that does not fly |
+| The tamper-evident log and its verification | The operator's own work list as an explainer (built and tested, not loaded for these lines) |
+
+Every simulated row carries `simulated = true` and the control room marks it where it is shown.
 
 ## What was measured
 
-*To be written at the event,* with how each number was measured.
+Each number from the weekend's code on the demo lines, with how it was measured.
+
+| What | Number | How |
+|---|---|---|
+| The funnel | 167 spans, 29 with a change, 20 explained, 3 no longer raised by later passes, 6 for a person | The engine's run of 28.11.2026 (version #61), the latest event per span, as the morning list counts them |
+| The explanation rate | Open data explains 72% of the changes (23 of 32) and 96% of the changed area (of 21.4 ha) | `GET /stats/explained`: real events whose check could run; the same without the grid company's own project, as no such declaration lies on these lines |
+| The registers checked | 1,221 entries: 755 building permits, 359 field parcels, 96 forest-use declarations, 11 soil-extraction permits | `GET /explainers`, every entry near the lines in the database |
+| A known site raised again | S-NR-041: 550 m² more persistent metal than its accepted state from 1 September, held on 38 passes | The site watch: a pixel is metal when bright on 3 of its latest 4 passes; a site is raised when at least 300 m² more holds on 2 orbits |
+| The revisit of the whole grid | 10,767 km of Fingrid's lines as OpenStreetMap tags them; a free Sentinel-1 look every 24 h at the median, within 109 h on 95% of it, 157 h at the worst | `gg-coverage` on 28.11.2026 07:50 UTC over ESA's published plans for the next 19.5 days, in 1 km pieces |
+| Super-resolution | SEN2SR and LDSR-S2 came no closer to the ground than bicubic interpolation, and invented edges on lake shores | Tested against MML's 0.5 m aerial photo in the exploration before the event (outside this repository) |
+| Not yet measured on these lines | The detection share against confirmed harvests, and false alarms per 100 km a year | To be measured and added here before the submission, each with its sample and period |
 
 ## Data and attribution
 

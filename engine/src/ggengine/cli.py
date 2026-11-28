@@ -436,10 +436,63 @@ def row_state_main(url: str, zones, client, year: int) -> None:
     with psycopg.connect(url) as conn:
         upsert_observations(conn, rowstate.SOURCE, rowstate.LAYER, f"{year}-06-01", f"{year}-08-31", rows)
     raised = sorted((st.span_id, round(st.share, 2), st.bare_px) for st, _ in states if st.raised)
+
+    # Metal in the opening: Sentinel-1's summer passes per orbit, from the per-pass images already cached.
+    import rasterio
+    from shapely.ops import unary_union
+
+    from . import overpass_fetch as of
+
+    with psycopg.connect(url) as conn:
+        towers = unary_union([wkt.loads(g).buffer(rowstate.TOWER_M)
+                              for (g,) in conn.execute("SELECT ST_AsText(geom) FROM tower").fetchall()])
+    summer = (f"{year}-06", f"{year}-07", f"{year}-08", f"{year}-09")
+    per_span: dict[str, list[int]] = {}
+    orbits = sorted({int(p.name.split("_o")[1].split("_")[0]) for p in (PASS_RAW / "img").glob(f"*_{year}_*.tif")})
+    for orbit in orbits:
+        medians, values = [], []
+        for chunk, box in pass_tiles(zones):
+            files = sorted((PASS_RAW / "img").glob(f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}_o{orbit}_{year}_*.tif"))
+            if not files:
+                continue
+            days = json.loads(files[0].with_suffix(".json").read_text())["days"]
+            idx = [i for i, d in enumerate(days) if d[:7] in summer]
+            if len(idx) < 3:
+                continue
+            with rasterio.open(files[0]) as ds:
+                a, tf = of.decode_db(ds.read()), ds.transform
+            vv = np.nanmedian(np.stack([a[2 * i] for i in idx]), axis=0)
+            for z in chunk:
+                part = z.corridor.difference(towers)
+                if part.is_empty:
+                    continue
+                m = geometry_mask([layers._reproject(part, layers._TO_UTM)], out_shape=vv.shape, transform=tf, invert=True)
+                if (m & np.isfinite(vv)).sum() >= 5:
+                    medians.append((z.span_id, vv, m))
+                    values.append(vv[m & np.isfinite(vv)])
+        if not values:
+            continue
+        ref = float(np.nanmedian(np.concatenate(values)))
+        for sid, vv, m in medians:
+            per_span.setdefault(sid, []).append(rowstate.bright_pixels(vv, m, ref))
+    bright_rows, bright_raised = [], []
+    for z in zones:
+        px = per_span.get(z.span_id)
+        if px is None:
+            bright_rows.append((z.span_id, None, None, None))
+            continue
+        mean_px, up = rowstate.bright_raised(px)
+        bright_rows.append((z.span_id, round(mean_px, 2), float(mean_px * 100.0), z.corridor.wkt if up else None))
+        if up:
+            bright_raised.append((z.span_id, round(mean_px, 1)))
+    with psycopg.connect(url) as conn:
+        upsert_observations(conn, rowstate.BRIGHT_SOURCE, rowstate.LAYER, f"{year}-06-01", f"{year}-09-30", bright_rows)
     print(json.dumps({"year": year, "spans": len(states), "field_parcels_left_out": len(fields),
                       "rule": {"bare_ndvi_max": rowstate.BARE_NDVI_MAX, "min_share": rowstate.MIN_SHARE,
                                "min_px": rowstate.MIN_PX},
-                      "raised": raised}, indent=2))
+                      "raised": raised,
+                      "bright_objects": {"orbits": orbits, "bright_db": rowstate.BRIGHT_DB,
+                                         "min_px": rowstate.MIN_BRIGHT_PX, "raised": bright_raised}}, indent=2))
 
 
 def scene_main(url: str, zones, dry_run: bool, season: int | None = None) -> None:
@@ -1171,19 +1224,21 @@ def events_main() -> None:
     # The state of the right-of-way (P-17): bare ground in the operator's opening, never explained by a permit.
     from . import rowstate
 
-    with psycopg.connect(url) as conn:
-        state_rows = conn.execute(
-            """
-            SELECT DISTINCT ON (o.span_id) o.span_id, o.obs_id, o.magnitude, coalesce(o.area_m2, 0), o.geom IS NOT NULL,
-                   s.visit_cost_eur, s.next_free_pass_at
-            FROM observation o JOIN span s USING (span_id)
-            WHERE o.source = %s AND NOT o.simulated ORDER BY o.span_id, o.t_end DESC, o.obs_id DESC
-            """, (rowstate.SOURCE,)).fetchall()
-    shares = [float(m) for _, _, m, _, _, _, _ in state_rows if m is not None]
-    for sid, obs_id, share, area, raised, visit, next_pass in state_rows:
-        if not raised or share is None:
-            continue
-        p = rowstate.rarity(shares, float(share))
+    state_by_span: dict[str, tuple] = {}
+    for src in (rowstate.BRIGHT_SOURCE, rowstate.SOURCE):  # metal first: the stronger, independent sign
+        with psycopg.connect(url) as conn:
+            src_rows = conn.execute(
+                """
+                SELECT DISTINCT ON (o.span_id) o.span_id, o.obs_id, o.magnitude, coalesce(o.area_m2, 0),
+                       o.geom IS NOT NULL, s.visit_cost_eur, s.next_free_pass_at
+                FROM observation o JOIN span s USING (span_id)
+                WHERE o.source = %s AND NOT o.simulated ORDER BY o.span_id, o.t_end DESC, o.obs_id DESC
+                """, (src,)).fetchall()
+        values = [float(m) for _, _, m, _, _, _, _ in src_rows if m is not None]
+        for sid, obs_id, value, area, raised, visit, next_pass in src_rows:
+            if raised and value is not None and sid not in state_by_span:
+                state_by_span[sid] = (obs_id, rowstate.rarity(values, float(value)), visit)
+    for sid, (obs_id, p, visit) in sorted(state_by_span.items()):
         lv = params.levels[level]
         visit_eur = float(visit) if visit is not None else lv.visit_dedicated_eur
         costs = {"wait_free": {"eur": 0.0, "delay_h": None}, **events.image_costs(lv, params),

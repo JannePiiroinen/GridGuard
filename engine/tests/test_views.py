@@ -254,3 +254,15 @@ def test_the_radar_view_is_the_median_of_one_orbits_passes_from_the_cached_tiles
         views.radar_views(sentinel.Box(5000, 5000, 5040, 5040), img, None, date(2026, 6, 1))
     with pytest.raises(views.Skip, match="no relative orbit"):
         views.radar_views(box, img, None, date(2026, 6, 1))  # nothing cached in April and May
+
+
+def test_wmts_tiles_cover_the_box():
+    from ggengine import views
+
+    level, tiles, (ox, oy) = views.wmts_tiles((386300.0, 6709500.0, 386700.0, 6709900.0), 0.5)
+    assert level == 14
+    span = 256 * 0.5
+    assert ox <= 386300.0 < ox + span and oy - span < 6709900.0 <= oy
+    cols = sorted({c for _, c in tiles})
+    rows = sorted({r for r, _ in tiles})
+    assert ox + len(cols) * span >= 386700.0 and oy - len(rows) * span <= 6709500.0

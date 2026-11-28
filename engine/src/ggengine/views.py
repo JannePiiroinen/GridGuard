@@ -691,6 +691,63 @@ def radar_rows(ctx: Context, ev: Event) -> tuple[list[dict], dict]:
     return rows, {"orbit": before.orbit, "passes": [len(before.days), len(after.days)], "cover": cover}
 
 
+# MML's open orthophoto as WMTS tiles (GG_MML_WMTS_URL): MML's open WMS has no orthophoto layer (it answered 404 on
+# 28.11.2026), the tiles do. The tile grid of ETRS-TM35FIN in MML's capabilities: this top left corner, 256 px tiles,
+# 8192 m a pixel at level 0, halving each level (level 14 is 0.5 m). The key is the HTTP basic user name.
+WMTS_TOP_LEFT = (-548576.0, 8388608.0)
+WMTS_TILE_PX = 256
+WMTS_LEVELS = {0.5: 14, 1.0: 13, 2.0: 12}
+
+
+def wmts_tiles(bbox: tuple[float, float, float, float],
+               res_m: float) -> tuple[int, list[tuple[int, int]], tuple[float, float]]:
+    """The level, the (row, col) of the tiles that cover an EPSG:3067 box, and the map position of the first tile's
+    top left corner."""
+    level = WMTS_LEVELS[res_m]
+    span = WMTS_TILE_PX * res_m
+    minx, miny, maxx, maxy = bbox
+    c0, c1 = int((minx - WMTS_TOP_LEFT[0]) // span), int((maxx - WMTS_TOP_LEFT[0]) // span)
+    r0, r1 = int((WMTS_TOP_LEFT[1] - maxy) // span), int((WMTS_TOP_LEFT[1] - miny) // span)
+    tiles = [(r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)]
+    return level, tiles, (WMTS_TOP_LEFT[0] + c0 * span, WMTS_TOP_LEFT[1] - r0 * span)
+
+
+def fetch_orthophoto_wmts(base: str, key: str, bbox: tuple[float, float, float, float],
+                          folder: Path) -> tuple[bytes, float]:
+    """MML's orthophoto of an EPSG:3067 box stitched from WMTS tiles as PNG, at the finest resolution that fits the
+    contract; tiles cached."""
+    import io
+
+    from PIL import Image
+
+    auth = "Basic " + base64.b64encode(f"{key}:".encode()).decode()
+    for res in sorted(WMTS_LEVELS):
+        level, tiles, (ox, oy) = wmts_tiles(bbox, res)
+        rows = sorted({r for r, _ in tiles})
+        cols = sorted({c for _, c in tiles})
+        canvas = Image.new("RGB", (len(cols) * WMTS_TILE_PX, len(rows) * WMTS_TILE_PX))
+        for r, c in tiles:
+            path = folder / f"{level}_{r}_{c}.jpg"
+            if not path.exists():
+                url = f"{base.rstrip('/')}/ortokuva/default/ETRS-TM35FIN/{level}/{r}/{c}.jpg"
+                req = urllib.request.Request(url, headers={"Authorization": auth, "User-Agent": USER_AGENT})
+                try:
+                    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+                        _write(path, resp.read())
+                except urllib.error.HTTPError as err:
+                    raise Skip(f"the orthophoto tiles answered {err.code}") from err
+            canvas.paste(Image.open(path).convert("RGB"),
+                         ((c - cols[0]) * WMTS_TILE_PX, (r - rows[0]) * WMTS_TILE_PX))
+        left, top = (bbox[0] - ox) / res, (oy - bbox[3]) / res
+        crop = canvas.crop((int(round(left)), int(round(top)), int(round(left + (bbox[2] - bbox[0]) / res)),
+                            int(round(top + (bbox[3] - bbox[1]) / res))))
+        buf = io.BytesIO()
+        crop.save(buf, format="PNG", optimize=True)
+        if buf.tell() <= MAX_PNG_BYTES:
+            return buf.getvalue(), res
+    raise Skip("the orthophoto is over 2 MB even at 2 m")
+
+
 def ortho_rows(ctx: Context, ev: Event) -> tuple[list[dict], dict]:
     from shapely import wkt
     from shapely.geometry import box as shapely_box
@@ -698,13 +755,17 @@ def ortho_rows(ctx: Context, ev: Event) -> tuple[list[dict], dict]:
     key = os.environ.get("MML_API_KEY")
     if not key:
         raise Skip("MML_API_KEY is not set")
+    wmts = os.environ.get("GG_MML_WMTS_URL")
     endpoint = os.environ.get("GG_MML_ORTHO_WMS_URL")
-    if not endpoint:
-        raise Skip("GG_MML_ORTHO_WMS_URL is not set; see .env.example")
+    if not wmts and not endpoint:
+        raise Skip("GG_MML_WMTS_URL is not set; see .env.example")
     bbox = ortho_bbox(wkt.loads(ev.bounds_wkt))
-    png, res = fetch_orthophoto(endpoint, key, bbox, ctx.raw / VIEWS_RAW / "mml_ortho")
+    if wmts:
+        png, res = fetch_orthophoto_wmts(wmts, key, bbox, ctx.raw / VIEWS_RAW / "mml_wmts")
+    else:
+        png, res = fetch_orthophoto(endpoint, key, bbox, ctx.raw / VIEWS_RAW / "mml_ortho")
     oldest = date(ctx.today.year - ORTHO_MAX_AGE_YEARS, 1, 1)
-    source = (f"{ORTHO_SOURCE} {ORTHO_LAYER} at {res:.0f} m, fetched {ctx.today}; the service does not give the year "
+    source = (f"{ORTHO_SOURCE} ortokuva at {res:g} m, fetched {ctx.today}; the service does not give the year "
               "of photography")
     return [row(ev, "orthophoto", "before", source, oldest, ctx.today, png, MML,
                 bounds_wkt=shapely_box(*bbox).wkt)], {"res_m": res}

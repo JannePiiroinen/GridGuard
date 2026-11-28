@@ -197,7 +197,7 @@ layers.
 
 ## The hosted live demo
 
-The control room runs as a live demo at one address (decisions T53 to T55): a visitor's first view is the autodemo,
+The control room runs as a live demo at https://gridguard.sunrisesoftware.app (decisions T53 to T55): a visitor's first view is the autodemo,
 which walks the funnel by itself in about 90 seconds; a click hands the control room over, and Play starts the tour
 again. Decisions a visitor makes are kept for the hour: the server restores the demo database every hour. The same
 stack as above, behind one origin for a tunnel (`deploy/`):

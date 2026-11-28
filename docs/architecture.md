@@ -310,12 +310,13 @@ at any moment and go on with the mouse.
 
 - The readiness level (T12): whether events are recomputed when a person changes the level, or the
   queues are computed per level on request.
-- The Kinéis alert (T13): the 16-byte layout (11 bytes of alert fields and the first 5 bytes of the
-  ledger head, the full SHA-256 anchor over three messages), which side sends it, and what the kit at
-  the venue actually offers. Until it works, `outbound` rows are `simulated`.
+- The Kinéis alert (T13, decided by T49 on 28.11.): the API writes the `outbound` row, simulated, when the box
+  turns isolated: 16 bytes (11 bytes of alert fields and the first 5 bytes of the ledger head; the full SHA-256
+  anchor over three messages), `channel` `kineis`, `simulated` true, shown on the control room's alert chip. No
+  kit is used at the event; a real Kinéis send is on the roadmap.
 - Galileo on the field device (T13): a web page gets only a position and its accuracy, not the
   constellation or the OSNMA status, so in a browser field view `position_source` is `simulated` for
-  Galileo and the tower number stays primary; the OSNMA check runs on a recording (T31).
+  Galileo and the tower number stays primary; the OSNMA check is on the roadmap (T51, replacing the recording of T31).
 - Fingrid's detection requirement (2 x 2 x 1 m at 95%): if the coverage guarantee is taken in after
   Fingrid's answers, a `coverage` table (span, size class, last covered at, sensor, detection
   probability) is added in a contract change of its own.

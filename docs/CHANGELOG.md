@@ -222,6 +222,14 @@ and each session writes only under its own.
   on Petri's stack (Fingrid lines): every step's view and caption, stepping back and forth, pause. 166 engine tests,
   47 API tests and the database tests pass. Petri's stack needed 006 and 007 applied in place.
 
+- About 14:45, decisions T49 to T52. Kinéis is simulated by the API (Janne), the isolated mode is shown in the
+  hands-on demo, Galileo OSNMA moves to the roadmap, and the engine will list the Copernicus very high resolution
+  archive images taken after a finding's change began. Measured in the Copernicus catalogue over Fingrid's two lines:
+  no ICEYE image; 200 Contributing Missions products, among them WorldView-2 of 22.6.2026 (0% cloud), Pléiades
+  2024-2025 and Pléiades Neo 2024-2025. Sami's funnel for the pitch was measured on the demo's own data (66.2 M pixel
+  comparisons, about 67,000 naive alarms, 3,550, 356, 57, then 29 spans, 9 unexplained, 6 for a person) and is in
+  Atlas as images and a page.
+
 ### Janne
 
 - A dismissed finding comes back (Petri's rule of 28.11.): when the engine sees the change begin again after

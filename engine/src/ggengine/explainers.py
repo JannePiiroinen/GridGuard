@@ -23,7 +23,7 @@ Geometry and dates in, a verdict out: deterministic and tested. The registers ar
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from shapely import make_valid
 from shapely.geometry import LineString, shape
@@ -38,6 +38,12 @@ BARE_SHARE_MIN = 0.5  # the share of bare ground in what an explainer covers tha
 DECLARATION = "forest_use_declaration"
 WORKLIST = "operator_worklist"
 FIELD_PARCEL = "field_parcel"
+BUILDING_PERMIT = "building_permit"
+SOIL_EXTRACTION = "soil_extraction"
+# A permit is a point (the building's centre, the extraction site's coordinates); the work around it is a site.
+BUILDING_SITE_M = 75.0  # the construction site around a permitted building: an assumption, said where shown
+EXTRACTION_SITE_M = 200.0  # the pit around a soil extraction permit's point: an assumption, said where shown
+BUILDING_VALID_YEARS = 5  # a building permit without a completion date stands this long from the decision
 PARCEL_VALID_YEARS_AFTER = 1  # a parcel of year Y also stands for Y + 1, until that year's parcels are published
 # Purpose code 5 is "Maankäytönmuodon muutos", land-use change, in the Forest Centre's own code list 1013
 # ("Metsänkäyttöilmoitusten koodisto- ja tietokantakuvaus", file dated 10.2.2022, read on 28.11.2026). That such
@@ -67,7 +73,7 @@ class Explainer:
     def declares_bare_ground(self) -> bool:
         """A declaration of land-use change, or a field: ground that ends bare is what it says (ploughing,
         harvest, felling for a new use)."""
-        return self.own_project or self.kind == FIELD_PARCEL
+        return self.own_project or self.kind in (FIELD_PARCEL, BUILDING_PERMIT, SOIL_EXTRACTION)
 
 
 def field_parcels(features: list[dict]) -> list[Explainer]:
@@ -90,6 +96,61 @@ def field_parcels(features: list[dict]) -> list[Explainer]:
             datetime(int(year), 1, 1, tzinfo=timezone.utc),
             datetime(int(year) + PARCEL_VALID_YEARS_AFTER, 12, 31, 23, 59, tzinfo=timezone.utc),
             f"crop-{p.get('KASVIKOODI')} {p.get('KASVIKOODI_SELITE_FI') or ''}".strip(),
+        ))
+    return out
+
+
+def _date(text) -> datetime | None:
+    if not text:
+        return None
+    return datetime.fromisoformat(str(text).rstrip("Z")[:10]).replace(tzinfo=timezone.utc)
+
+
+def building_permits(features: list[dict]) -> list[Explainer]:
+    """SYKE's open building permits (Ryhti), lon/lat points: a construction site of BUILDING_SITE_M around the
+    building, valid from the decision to a year after completion, or to the lapse date, or BUILDING_VALID_YEARS
+    after the decision. The kind of work, the use and the state are kept in `version`."""
+    from pyproj import Transformer
+    from shapely.geometry import Point
+
+    to3067 = Transformer.from_crs("EPSG:4326", "EPSG:3067", always_xy=True)
+    out = []
+    for f in features:
+        p, g = f.get("properties") or {}, f.get("geometry") or {}
+        decided = _date(p.get("paatospaivamaara"))
+        if not decided or g.get("type") != "Point":
+            continue
+        done, lapsed = _date(p.get("valmistumispaivamaara")), _date(p.get("raukeamispaivamaara"))
+        if done:
+            valid_to = done + timedelta(days=365)
+        elif lapsed:
+            valid_to = lapsed
+        else:
+            valid_to = decided + timedelta(days=365 * BUILDING_VALID_YEARS)
+        x, y = to3067.transform(*g["coordinates"][:2])
+        out.append(Explainer(
+            BUILDING_PERMIT, f"ryhti:{p.get('rakennusavain')}:{p.get('pysyva_lupatunnus')}",
+            Point(x, y).buffer(BUILDING_SITE_M), decided, valid_to,
+            f"{p.get('toimenpiteen_laji')}; {p.get('paaasiallinen_kayttotarkoitus')}; {p.get('toimenpiteen_tila')}",
+        ))
+    return out
+
+
+def extraction_permits(features: list[dict]) -> list[Explainer]:
+    """SYKE's open soil extraction permits (points in EPSG:3067): a pit of EXTRACTION_SITE_M around the point, valid
+    from the permit's start to its end. A permit that has ended explains nothing after its end, and says so where
+    it is shown as nearby."""
+    from shapely.geometry import shape as to_shape
+
+    out = []
+    for f in features:
+        p = f.get("properties") or {}
+        start, end = _date(p.get("luvanalkamispvm")), _date(p.get("luvanpaattymispvm"))
+        if not start or not end or not f.get("geometry"):
+            continue
+        out.append(Explainer(
+            SOIL_EXTRACTION, f"syke:maa-aines:{p.get('lupa_id')}", to_shape(f["geometry"]).buffer(EXTRACTION_SITE_M),
+            start, end, f"permit {p.get('lupatunnus')}; {p.get('tilanimet') or ''}; until {end.date().isoformat()}",
         ))
     return out
 

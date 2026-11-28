@@ -285,6 +285,32 @@ and each session writes only under its own.
   have given a new area the old line's passes and weather; they are now cached per area. The 2022 field parcel layer
   has no `TUNNUS`; parcels are paged by their base parcel and number. 150 tests.
 
+- **The demo on Fingrid's lines in 2026** (Petri's decision after the check of 28.11. noon). The check, with open data
+  and MML's orthophoto: nothing new inside the right-of-way in 2026, no building permit or construction inside it
+  in 2025-2026 (SYKE Ryhti: 13 permits from 2024 on within 150 m, none inside the right-of-way or the border zone),
+  the laser heights of the Forest Centre are from 2020 and 2023 and cannot speak for 2026. But the orthophoto shows
+  third-party use inside the right-of-way that change detection cannot raise because it is old: a gravel pit
+  (S-HN-103), a scrap and material yard (S-HN-068), earthworks and storage (S-NR-041), a storage yard (S-HN-012).
+  Built for it:
+  - Building permits (Ryhti, a 75 m site around the permitted building, valid from the decision to a year after
+    completion) and soil extraction permits (SYKE, a 200 m pit around the permit's point, valid between its dates)
+    as explainers: 755 and 11 near the lines, 50 and 1 valid in 2025 or later.
+  - The strip beside the corridor raises events (Sentinel-2 per scene), p its measured rate on these lines
+    (0.07 a strip-year, 2023-2025): 18 strips with a lasting change in 2026, 17 explained (construction near
+    S-HN-056/057/060 and S-HN-003 by building permits, felling by declarations, the pit beside S-HN-102/103 by a
+    valid extraction permit), 1 unexplained: S-HN-074, felling wider than declared, since 8.8.2026.
+  - **The state of the right-of-way** (P-17, `gg-layers row-state`, `rowstate.py`, events of layer `structure`):
+    bare ground in Fingrid's opening in the newest summer, fields left out, at least 15% of the corridor's clear
+    pixels and 0.12 ha; a municipal permit never explains it (it says the work is lawful, not that the operator
+    agreed in its own right-of-way). Raised: S-HN-068 and S-HN-103, the two the orthophoto showed first.
+  - The image option carries ICEYE's tiers (`data/cost_params.json` `image_tiers`): commercial, known 15.3 to 27.3 h
+    after ordering, and Tactical Access, 3 h, not available without a subscription.
+  Corrected on the way: the gravel pit at S-HN-103 has a valid soil extraction permit for 2020-2030 (173,000 m3),
+  its point 8 m from the line inside the right-of-way; the morning's thread line saying its last permit ended in
+  2014 was wrong (a manual query was cut at five results) and was corrected in the thread. Fingrid's lines now:
+  26 events, 23 explained, 3 unexplained for a person (S-HN-074, S-HN-068, S-HN-103). Not done: the orthophoto view
+  (MML's certificate chain is not trusted by the engine's Python; a decision for Petri). 155 tests.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

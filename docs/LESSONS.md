@@ -5,6 +5,15 @@ elsewhere. Only lessons whose price was actually paid in this entry. A lesson th
 permanent rule moves into `CLAUDE.md`; the rules carried over from the earlier hackathons are already
 there.
 
+## An origin that names no cache lets the CDN choose hours (28.11.2026)
+
+The hosted demo's web files went out without a Cache-Control header. Cloudflare then kept `autodemo.js` and `config.js`
+at its edge (a HIT 45 minutes old) and told browsers to keep them four hours. After the redeploy of PR 66 the server
+answered with the new autodemo and `#66`, while the public address still served the old script and showed `#62`.
+**Rule:** the hosted proxy sends `Cache-Control: no-cache` for the control room's files (an ETag makes the check
+cheap), and after a redeploy the public address is checked, not only the server: the version in `config.js` and one
+string of the changed file.
+
 ## A name looked up before it existed stays missing for the resolver's negative time (28.11.2026)
 
 Before the hosted demo's route was added in Cloudflare, the session checked the new name with curl. The venue's resolver

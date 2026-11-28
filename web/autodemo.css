@@ -67,7 +67,21 @@
 .ad-popup.red .maplibregl-popup-content { border-color: var(--unexplained); }
 .ad-popup b { font-weight: 700; }
 
+/* The hosted page (T55): a welcome line while the tour starts, and a hint at Play once the visitor takes over. */
+.ad-welcome { position: fixed; z-index: 1002; left: 50%; top: calc(var(--ad-top, 64px) + 14px); transform: translateX(-50%);
+  width: min(860px, calc(100vw - 32px)); padding: 12px 18px; border-radius: 12px; background: #14212a; color: #ffffff;
+  font: 500 15px/1.45 var(--sans); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); transition: opacity 0.6s ease; }
+.ad-welcome b { color: #ff7c83; font-weight: 700; }
+.ad-welcome span { color: #c9d6dc; }
+.ad-welcome kbd { padding: 1px 6px; border-radius: 5px; background: var(--unexplained); color: #ffffff; font: 600 12px/1.4 var(--sans); }
+.ad-welcome.gone { opacity: 0; }
+.ad-play.ad-hint { animation: ad-pulse 1.5s ease-out 6; }
+@keyframes ad-pulse { 0% { box-shadow: 0 0 0 0 rgba(212, 18, 30, 0.55); } 100% { box-shadow: 0 0 0 14px rgba(212, 18, 30, 0); } }
+.ad-tip { position: fixed; z-index: 1003; width: 240px; padding: 8px 12px; border-radius: 8px; background: #14212a; color: #ffffff;
+  font: 600 13px/1.3 var(--sans); text-align: center; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+
 @media (prefers-reduced-motion: reduce) {
+  .ad-play.ad-hint { animation: none; }
   .ad-spot, .ad-frame, .ad-frame.on, .funnel div { transition: none; }
   .ad-enter { animation: none; }
 }

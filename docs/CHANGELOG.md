@@ -236,6 +236,13 @@ and each session writes only under its own.
   back to the satellite image; the options step is shorter (6.5 s) and, after Janne's PR 58, says no prices.
   `scripts/record-autodemo.mjs` records a run as an MP4: the first test came out at 1920 x 1080, 30 fps, 103 s.
 
+- About 15:30, decisions T53 to T55: the hosted live demo. `deploy/docker-compose.hosted.yml` runs the same database,
+  API and web behind one nginx origin (control room at /, API at /api/) on a local port for Petri's Cloudflare tunnel;
+  the bare address opens the autodemo with a welcome line, and Play pulses once the visitor takes over.
+  `deploy/hosted.sh` dumps the demo database (16.6 MB with its images and ledger), pushes code and dump to the server
+  over ssh (the alias from the person's own environment, never in git), loads the dump on first start and restores
+  it every hour from cron. The database password is made on the server and never leaves it.
+
 ### Janne
 
 - The morning list's header is one row again from 1280 px up (it wrapped into two after the Play button came):

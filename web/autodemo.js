@@ -286,6 +286,7 @@
         section.scrollIntoView({ behavior: "smooth", block: "nearest" });
         spot(section, { pad: 10 });
         for (const row of rows.slice(0, 4)) {
+          if (!live(tok)) return;
           rows.forEach((r) => r.classList.remove("ad-lit"));
           row.classList.add("ad-lit");
           await wait(1500);
@@ -619,6 +620,32 @@
     stop();
   }
 
+  const WELCOME = new URLSearchParams(location.search).get("welcome") === "1";
+
+  function welcome() {
+    const el = document.createElement("div");
+    el.className = "ad-welcome";
+    el.setAttribute("role", "status");
+    el.innerHTML = `<b>GridGuard, live</b> on Fingrid's two 110 kV lines. The 90-second tour plays by itself;
+      <span>click anywhere to explore on your own, or press <kbd>▶ Play demo</kbd> to watch it again.</span>`;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function hintPlay() {
+    const btn = $("autodemo-play");
+    if (!btn) return;
+    btn.classList.add("ad-hint");
+    const tip = document.createElement("div");
+    tip.className = "ad-tip";
+    tip.textContent = "Watch the 90-second tour again";
+    document.body.appendChild(tip);
+    const r = btn.getBoundingClientRect();
+    tip.style.left = `${Math.max(8, r.left + r.width / 2 - 120)}px`;
+    tip.style.top = `${r.bottom + 10}px`;
+    setTimeout(() => { btn.classList.remove("ad-hint"); tip.remove(); }, 9000);
+  }
+
   function stop() {
     if (!S) return;
     const s = S;
@@ -633,11 +660,12 @@
     document.removeEventListener("wheel", onWheel, true);
     s.bar.remove();
     s.spot.remove();
+    if (s.welcome) s.welcome.remove();
     S = null;
     try { const u = new URL(location.href); if (u.searchParams.has("autodemo")) { u.searchParams.delete("autodemo"); history.replaceState(null, "", u); } } catch {}
     // On an event's page the person goes on exploring that page; on the morning list, it stays as it is.
     if (onEvent) location.href = onEvent.replace("&embed=1", "");
-    else s.frame.remove();
+    else { s.frame.remove(); if (WELCOME) hintPlay(); }
     $("autodemo-play").focus({ preventScroll: true });
   }
 
@@ -676,6 +704,11 @@
     S = { D, steps: steps(D), i: 0, token: 0, playing: true, atEnd: false, elapsed: 0,
       frame, spot: sp, frameSrc: null, frameReady: null, popup: null, target: null };
     S.bar = buildBar();
+    if (WELCOME) {
+      S.welcome = welcome();
+      const w = S.welcome;
+      setTimeout(() => { w.classList.add("gone"); setTimeout(() => w.remove(), 600); }, 16000);
+    }
     if (D.top) loadFrame(D.top.event_id);  // the first event's page loads while the map steps run
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("keyup", onKeyUp, true);

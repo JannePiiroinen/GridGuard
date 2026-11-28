@@ -917,6 +917,8 @@ def set_readiness(body: ReadinessIn) -> dict:
 # The box is isolated when it cannot open a connection to the outside. The probe's host comes from the
 # environment (HEALTH_PROBE_HOST, host:port); without it the mode is not claimed either way.
 HEALTH_PROBE_HOST = os.environ.get("HEALTH_PROBE_HOST", "").strip()
+# The code's version on every screen (decision T46): scripts/gg-version, passed by Compose when the stack is built.
+GG_VERSION = os.environ.get("GG_VERSION", "").strip() or "unknown"
 _probe_cache: dict = {"at": 0.0, "mode": None}
 
 
@@ -934,6 +936,23 @@ def network_mode() -> str | None:
         mode = "isolated"
     _probe_cache.update(at=now, mode=mode)
     return mode
+
+
+# The newest engine run that wrote the events (decision T46); the table comes with 007_engine_run.sql, so a
+# database without it says so (null) instead of failing the health.
+ENGINE_RUN_SQL = """
+    SELECT command, version, finished_at FROM engine_run
+    WHERE command = 'gg-events' ORDER BY finished_at DESC, run_id DESC LIMIT 1
+"""
+
+
+def engine_run(conn) -> dict | None:
+    if not conn.execute("SELECT to_regclass('engine_run') IS NOT NULL AS ok").fetchone()["ok"]:
+        return None
+    run = conn.execute(ENGINE_RUN_SQL).fetchone()
+    if run is None:
+        return None
+    return {"command": run["command"], "version": run["version"], "finished_at": json_value(run["finished_at"])}
 
 
 HEALTH_SQL = """
@@ -965,10 +984,11 @@ def health() -> dict:
     try:
         with connect() as conn:
             row = conn.execute(HEALTH_SQL).fetchone()
+            engine = engine_run(conn)
     except psycopg.Error:
         return {"status": "online", "db": False, "mode": mode, "data_age_h": None, "last_sync": None,
                 "pending_reports": None, "readiness": None, "ledger_head": None,
-                "alert": {"channel": None, "state": "none"}}
+                "alert": {"channel": None, "state": "none"}, "version": GG_VERSION, "engine": None}
     alert = row["alert"] or {"channel": None, "state": "none"}
     return {
         "status": "online",
@@ -980,6 +1000,8 @@ def health() -> dict:
         "readiness": row["readiness"] or "normal",
         "ledger_head": (row["ledger_head"] or "")[:12] or None,
         "alert": alert,
+        "version": GG_VERSION,
+        "engine": engine,
     }
 
 

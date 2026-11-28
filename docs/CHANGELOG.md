@@ -211,6 +211,17 @@ and each session writes only under its own.
   screen said which code or data it was. The autodemo's steps are in the contract for Janne. 165 engine tests and
   the database tests pass.
 
+- About 14:45, decisions T47 and T48: the autodemo, built in Janne's area while he was away (Petri's call).
+  `web/autodemo.js` and `autodemo.css`: a Play button on the morning list walks the funnel in 10 steps on the stack's
+  own data (11 when a dismissed finding has come back), about 90 seconds, read-only; the arrow keys and a clicker's
+  Page Up and Page Down step back and forth, Space pauses, Esc or any click hands over; the event's page opens in a
+  frame above the map, so nothing reloads. The version label (T46) under the GridGuard name on every page
+  (`web/version.js`, `GET /health` `version` and `engine`), and the morning list's unexplained count split into
+  "in a queue" and "no longer raised". The engine now gives the right-of-way findings their next free look in hours
+  (`events.free_look`; it was empty for them): on Fingrid's lines all six findings say 64 h. Checked in the browser
+  on Petri's stack (Fingrid lines): every step's view and caption, stepping back and forth, pause. 166 engine tests,
+  47 API tests and the database tests pass. Petri's stack needed 006 and 007 applied in place.
+
 ### Janne
 
 - A dismissed finding comes back (Petri's rule of 28.11.): when the engine sees the change begin again after

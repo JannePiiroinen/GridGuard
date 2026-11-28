@@ -280,3 +280,15 @@ def test_an_explanation_that_arrives_later_updates_the_event_in_place():
     # And when the explainer is withdrawn, the event goes back to unexplained the same way.
     back = events.plan_writes(existing_from(after), before)
     assert [e.span_id for _, e in back.updates] == ["S-013"] and back.updates[0][1].state == "unexplained"
+
+
+def test_the_free_look_is_the_next_pass_plus_the_data_delay():
+    from datetime import datetime, timedelta, timezone
+
+    p = params()
+    now = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
+    known, h = events.free_look(now + timedelta(hours=40), now, p)
+    assert known == now + timedelta(hours=40 + p.free_data_delay_h)
+    assert h == round(40 + p.free_data_delay_h, 1)
+    assert events.free_look(None, now, p) == (None, None)
+    assert events.free_look(now - timedelta(hours=1), now, p) == (None, None)  # a pass already gone is no look ahead

@@ -262,17 +262,21 @@ at any moment and go on with the mouse.
   calls GET routes only (Log verify is `GET /log/verify`). An option is highlighted, never clicked.
 - **Its numbers are the stack's.** Every number in a caption is read from the API at that moment, never typed
   into the script, so a caption cannot show what the stack does not have; a simulated row keeps its badge.
-- **The person takes over.** Stop, Esc, or any click or wheel on the page outside the caption bar stops the demo
-  and leaves the page as it is to explore; Space pauses and resumes; Play starts again from the first step.
+- **The presenter steps, the person takes over.** The arrow keys (and a presenter's clicker, which sends Page Up and
+  Page Down) step back and forth, Home and End go to the first and the last step, Space pauses and resumes the
+  clock; the same buttons are on the caption bar, and a click on a progress segment jumps to that step. Each step
+  sets its whole view, so stepping back shows the same as going forward. Stop, Esc, or any click or wheel on the
+  page outside the caption bar stops the demo and leaves the page as it is to explore (on an event, that event's
+  own page); Play starts again from the first step.
 - **Pace.** About 8 seconds a step, about 90 seconds in all (the stage demo's slot is about 80). A caption bar at
   the bottom shows the step's text, step n of N, Pause and Stop. Captions are in English.
 - **Steps**, each skipped when the stack has nothing for it:
-  1. The map fits every line. "GridGuard watches {lines}: {spans} spans, {km} km. Every free Sentinel-1 pass is
-     compared as it arrives. Next free pass in {h} h."
-  2. The "This pass" rows light up one by one. "This pass: {changed} spans changed, open registers explain
-     {explained}, {queued} reach a person."
-  3. One explained span is highlighted on the map. "Explained: a {explainer kind} covers this change: where, when
-     and what kind."
+  1. The map flies from all of Finland to every line. "GridGuard watches {lines}: {spans} spans, {km} km. Every
+     free Sentinel-1 pass is compared the moment it arrives; the next one is in {h} h."
+  2. The "This pass" rows light up one by one. "Right now {changed} spans show a change. Open registers explain
+     {explained}, later passes no longer raise {retired}, and {queued} reach a person."
+  3. One explained span far from any finding is highlighted on the map (a forest-use declaration when there is
+     one). "Most change has a reason. Here a {explainer kind} covers it: where, when and what kind all match."
   4. The top card of the queue is highlighted. "A person sees only what no one can explain: {queued} findings,
      each with its cheapest next step."
   5. That card's event opens. "{span}: {label}. First seen {first_seen_at}, {passes_agreeing} passes agree."
@@ -280,14 +284,15 @@ at any moment and go on with the mouse.
      place processed several ways: true colour, false colour, the change, radar, MML's orthophoto."
   7. The reasoning: the explainers tried and why each was rejected. "{n} register entries checked; none explains
      it, and why."
-  8. The options, one by one. "Next free look in {h} h at no cost, an ICEYE image in {delay_h} h for {eur} EUR, or
-     a visit for {eur} EUR."
+  8. The options, one by one. "The next free look in {h} h at no cost, an ICEYE image in about {delay_h} h for
+     {eur} EUR or a crew for {eur} EUR." Hours, never days (T40).
   9. Log verify runs. "Every decision is chained in a tamper-evident log: {checked} links verified."
   10. An event with `changed_since_dismissed`, if any, opens. "Dismissed, then changed again: the site watch
       brings it back."
   11. Back on the morning list. "Your turn: click any span, or press Play to watch again."
-- The walk continues across page loads (for example `?autodemo=<step>` in the address; the implementation is the
-  UI's). A screen recording of one run is the stage demo's recorded fallback.
+- The event's page opens in a frame above the morning list (`web/autodemo.js`), so the walk never reloads the page;
+  `?autodemo=1` in the address starts it on load. A screen recording of one run is the stage demo's recorded
+  fallback.
 - **The morning list's count.** An `unexplained` event with `queue` `none` was raised by an earlier run that a
   later run no longer raises (taken out of the queue, kept in history). The "This pass" rows show it apart, for
   example "Unexplained 9: in a queue 6, no longer raised 3", so the count a person acts on is the queue's.

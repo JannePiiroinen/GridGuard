@@ -176,7 +176,6 @@
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     const fmtHours = (h) => (h == null ? "–" : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`);
-    const fmtEur = (eur) => (eur == null ? "" : eur === 0 ? "free" : `${Math.round(eur)} €`);
 
     async function api(path) {
       const res = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(10000) });
@@ -289,7 +288,7 @@
           ${e.changed_since_dismissed ? `<span class="pill back">Changed since you dismissed it</span>` : ""}
           <span>${esc(e.reason)}</span>
           <span class="card-meta">
-            ${e.recommended_action ? `<span class="pill">${esc(ACTION_TEXT[e.recommended_action] || e.recommended_action)} · ${fmtEur(e.price_eur)}</span>` : ""}
+            ${e.recommended_action ? `<span class="pill">${esc(ACTION_TEXT[e.recommended_action] || e.recommended_action)}</span>` : ""}
             ${freePill(e)}${fasterPill(e)}
             <span class="pill">Data age ${fmtHours(e.data_age_h)}</span>
             ${e.latest_action ? `<span class="pill decided">${esc(DONE_TEXT[e.latest_action] || e.latest_action)} · ${esc(e.latest_action_by)}</span>` : ""}
@@ -310,14 +309,14 @@
       const known = free && free.delay_h != null ? `result in ${Math.round(free.delay_h)} h` : "";
       return `<span class="pill">Next free pass ${when}${when && known ? " · " : ""}${known}</span>`;
     }
-    // Beside it, the fastest paid check with its price.
+    // Beside it, the fastest paid check and how soon it answers (no price: the real prices are not known).
     function fasterPill(e) {
       const c = e.action_costs || {};
       const paid = [["image", "Image"], ["visit", "Crew"]].filter(([k]) => c[k] && c[k].delay_h != null)
         .sort((a, b) => c[a[0]].delay_h - c[b[0]].delay_h)[0];
       if (!paid) return "";
       const [k, name] = paid;
-      return `<span class="pill">Faster: ${name} ${fmtEur(c[k].eur)} · ${fmtHours(c[k].delay_h)}</span>`;
+      return `<span class="pill">Faster: ${name} · ${fmtHours(c[k].delay_h)}</span>`;
     }
 
     function spanPopup(p) {

@@ -20,7 +20,6 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   const hoursUntil = (iso) => Math.max(0, Math.round((new Date(iso) - Date.now()) / 36e5));
-  const eur = (v) => `${Math.round(v).toLocaleString("en-GB")} €`;
   const hours = (h) => `${Math.round(h)} h`;  // the next free look is said in hours everywhere (T40)
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -378,8 +377,8 @@
         const parts = [];
         if (c.wait_free && c.wait_free.delay_h != null) parts.push(`the next free look in ${N(hours(c.wait_free.delay_h), "teal")} at no cost`);
         else if (t.next_free_pass_at) parts.push(`the next free pass in ${N(`${hoursUntil(t.next_free_pass_at)} h`, "teal")} at no cost`);
-        if (c.image && c.image.eur != null) parts.push(`an ICEYE image in about ${N(hours(c.image.delay_h ?? 27))} for ${N(eur(c.image.eur))}`);
-        if (c.visit && c.visit.eur != null) parts.push(`a crew for ${N(eur(c.visit.eur))}`);
+        if (c.image) parts.push(`an ICEYE image in about ${N(hours(c.image.delay_h ?? 27))}`);
+        if (c.visit) parts.push(`a crew${c.visit.delay_h != null ? ` in about ${N(hours(c.visit.delay_h))}` : ""}`);
         if (parts.length) {
           const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}` : parts[0];
           out.push({ title: "Free first, paid only if needed", ms: 10500,

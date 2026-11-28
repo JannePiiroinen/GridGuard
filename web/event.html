@@ -245,7 +245,6 @@
     const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
     // Hours until a time, "in 43 h" (decision T40: the next free pass is said in hours everywhere).
     const inHours = (iso) => { if (!iso) return "–"; const h = (new Date(iso) - Date.now()) / 36e5; return h <= 0 ? "now" : `in ${Math.round(h)} h`; };
-    const fmtEur = (eur) => (eur == null ? "–" : eur === 0 ? "free" : `${Math.round(eur)} €`);
     const words = (s) => String(s ?? "").replaceAll("_", " ");
     const sim = (flag) => (flag ? ' <span class="sim">SIMULATED</span>' : "");
 
@@ -422,20 +421,20 @@
         const buttons = BUTTONS[key].map(([action, text]) => `<button type="button" data-action="${action}">${text}</button>`).join("");
         return `<div class="option${recommended ? " recommended" : ""}">
           ${recommended ? '<span class="rec">Recommended</span>' : ""}
-          <b>${label}</b><span class="price">${c ? fmtEur(c.eur) : "–"}</span>
+          <b>${label}</b>${key === "wait_free" ? '<span class="price">free</span>' : ""}
           <span class="sub">${delay}${delay ? " · " : ""}${sub}</span>
           <div class="act">${buttons}</div></div>`;
       }).join("");
       // Next to the paid options: a person may say there is nothing there (always with why, counted as a
       // false alarm, decision T38), and the drone as a concept that does not fly this weekend.
       $("options").innerHTML += `<div class="option dismiss">
-          <b>Nothing there</b><span class="price">0 €</span>
+          <b>Nothing there</b>
           <span class="sub">Dismiss with a reason. It leaves the queue, stays in the log and is counted as a false alarm.</span>
           <div class="act"><button type="button" data-action="dismiss">Dismiss: nothing there</button></div></div>
         <div class="option concept">
           <span class="rec">Concept</span>
-          <b>Fly a drone</b><span class="price">≈ 200 €</span>
-          <span class="sub">Estimate. A person approves every flight; no drone flies this weekend.</span>
+          <b>Fly a drone</b>
+          <span class="sub">A person approves every flight; no drone flies this weekend.</span>
           <div class="act"><button type="button" disabled aria-disabled="true">Not available in the demo</button></div></div>`;
       $("options").querySelectorAll("button[data-action]").forEach((b) =>
         b.addEventListener("click", () => decide(b.dataset.action)));
@@ -444,7 +443,7 @@
       const freeLook = s.next_free_pass_at ? `Next free pass ${inHours(s.next_free_pass_at)}: ${esc(s.next_free_pass_mission)} ${fmtTime(s.next_free_pass_at)}.` :
         e.wait_free_until ? `Waiting for the free look until ${fmtTime(e.wait_free_until)}.` : "";
       $("options-note").innerHTML = e.state === "explained" ? "No action is needed: the change is explained."
-        : e.recommended_action ? `${freeLook} Prices are estimates until the operator gives its own${sim(e.simulated)}. A person decides; every decision is kept in the log.`
+        : e.recommended_action ? `${freeLook} A person decides; every decision is kept in the log.`
         : "No action is recommended yet: the span stays unchecked until the next free look can see it. A person may still decide.";
 
       const latest = d.actions[0];
@@ -471,7 +470,7 @@
       const total = c.delay_h != null ? c.delay_h : c.earliest_h + c.window_h + c.delivery_h;
       return `<div class="option${recommended ? " recommended" : ""}">
         ${recommended ? '<span class="rec">Recommended</span>' : ""}
-        <b>Order an image (ICEYE)</b><span class="price">${fmtEur(c.eur)}</span>
+        <b>Order an image (ICEYE)</b>
         <span class="sub"><b>Check:</b> approval ≈ ${c.approval_min} min, imaged in a window of ${c.window_h} h from ${c.earliest_h} h ahead, delivered ${c.delivery_h} h after; known in about ${fmtHours(total)}.</span>
         <div class="act"><button type="button" data-action="image:commercial">Order a check image</button></div>
         <span class="sub"><b>Urgent (Tactical Access):</b> ${u.available ? `under ${fmtHours(u.delay_h)}` : `under 1 to 3 h, only with a Tactical Access subscription`}.</span>

@@ -264,6 +264,29 @@ and each session writes only under its own.
   raised it, 1 more sees a change, 7 see none); and "why no register explains it" names every register with what of
   it touches the span. Checked on the local stack (#65 plus this branch): all 12 steps and their captions.
 
+- About 17:30, the decision, the threshold and the ending in the autodemo (Petri's decisions T56 to T59, after he
+  watched the video). Found first: the scrapyard S-HN-068 is in the queue because no person has accepted it (the
+  summer radar sees 27.75 bright pixels of metal in the right-of-way; its site watch sees no growth since the
+  summer), so the video never says it crossed a threshold. The real known site that did is S-NR-041: 550 m2 more
+  metal than its accepted state from 1 Sep, held on 38 passes.
+  - "No action: known site" (`accept`, migration 008): what is there becomes the site's accepted state, the finding
+    leaves the queue, it is not a false alarm, and it comes back when the change begins after the decision (the
+    engine's site watch already starts the accepted state at any decision). `GET /events/{id}` says the site watch's
+    rule (`site_watch`: 300 m2, 2 orbits, 3 of 4 passes), mirrored from the engine.
+  - The experimental super-resolution view (`superres_sim`, `python -m ggengine.superres`): the clearest Sentinel-2
+    scene interpolated to 2.5 m, always simulated, said with T28's measured result (SEN2SR and LDSR-S2 no closer to
+    the ground than interpolation, invented edges). Written for 7 events.
+  - Fingrid's whole grid for the closing (`python -m ggengine.gridweb`): 995 OSM ways simplified to 6,764 points
+    (212 kB, `web/data/grid.geojson`) and the revisit from gg-coverage's result of 28.11. 07:50 UTC
+    (`web/data/coverage.json`: 10,767 km, gaps 23.9 h median and 109 h at the 95th percentile).
+  - The autodemo, 15 steps, under three minutes: the experimental view in the image step; "A person decides" ends on
+    "No action: known site"; "Quiet until something moves" opens S-NR-041 on its aerial photo with the new metal and
+    says the threshold from the service; after the log the map rises to the whole grid, then a closing card with the
+    funnel in one line and the stack's own counts (42 km, 1,221 register entries, 29 spans with a change, 6 for a
+    person).
+  Checked: API tests 56 passed, engine tests for the two new modules passed, db tests passed with 008; a headless
+  recording of the whole run (166 s) before the last fix of the image step's list.
+
 ### Janne
 
 - The crisis moment, rehearsed for real on Janne's machine (decision T31, backlog J-2 done): Wi-Fi off, the header

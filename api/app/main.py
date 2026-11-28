@@ -142,9 +142,15 @@ EVENT_SQL = """
 """
 
 
+# The decisions that take a finding out of the queue until the change begins again: "nothing there" (a false
+# alarm, T38) and "no action: known site" (the site's accepted state, not a false alarm, T56).
+SETTLING_ACTIONS = ("dismiss", "accept")
+
+
 def changed_since_dismissed(row: dict) -> bool:
-    """A person dismissed the finding, and the engine has seen the change begin again after that."""
-    return (row.get("latest_action") == "dismiss" and row.get("first_seen_at") is not None
+    """A person dismissed the finding or accepted the site as known, and the engine has seen the change begin again
+    after that."""
+    return (row.get("latest_action") in SETTLING_ACTIONS and row.get("first_seen_at") is not None
             and row.get("latest_action_at") is not None and row["first_seen_at"] > row["latest_action_at"])
 
 
@@ -213,12 +219,12 @@ def queue_list(name: str, level: str | None = None) -> list[dict]:
     if level is not None and level not in LEVELS:
         raise HTTPException(status_code=400, detail=f"level must be one of {', '.join(LEVELS)}")
     level = level or current_level()
-    # A finding a person dismissed ("nothing there") leaves the queue; it stays in /events and the log.
-    # It comes back when the engine has seen the change begin again after the dismissal (Petri, 28.11.):
-    # first_seen_at later than the dismissal, marked "changed since you dismissed it".
+    # A finding a person dismissed ("nothing there") or accepted as a known site leaves the queue; it stays in
+    # /events and the log. It comes back when the engine has seen the change begin again after the decision
+    # (Petri, 28.11., T56): first_seen_at later than the decision, marked "changed since".
     rows = query(
         EVENT_SQL + f""" WHERE e.queue = %(queue)s
-              AND (la.action IS DISTINCT FROM 'dismiss' OR e.first_seen_at > la.set_at)
+              AND (la.action IS NULL OR la.action NOT IN ('dismiss', 'accept') OR e.first_seen_at > la.set_at)
             ORDER BY {QUEUE_ORDER[name]}""",
         {"queue": name},
     )
@@ -381,11 +387,21 @@ def event_detail(event_id: int) -> dict:
             for r in images
         ],
         "ledger": {k: json_value(v) for k, v in link[0].items()} if link else None,
+        "site_watch": SITE_WATCH,
     }
 
 
+# The engine's site watch (engine/src/ggengine/rowstate.py, decision T56): after a person's decision, or the summer
+# when there is none, every free Sentinel-1 pass compares the persistent metal in the right-of-way with that accepted
+# state. A pixel is metal when bright on PERSIST_NEED of its latest PERSIST_WINDOW passes; the site is raised again
+# when at least MIN_NEW_PX more 10 m pixels are metal on MIN_WATCH_ORBITS orbits at their newest pass. Kept here so the
+# control room can say the threshold; the engine's values are the truth, and this mirrors them.
+SITE_WATCH = {"min_new_px": 3, "pixel_m2": 100, "min_new_m2": 300, "min_orbits": 2, "persist_need": 3,
+              "persist_window": 4, "accepted_days_after_decision": 30}
+
+
 class ActionIn(BaseModel):
-    action: Literal["route", "order_image", "dispatch", "wait_free", "dismiss"]
+    action: Literal["route", "order_image", "dispatch", "wait_free", "dismiss", "accept"]
     set_by: str = Field(min_length=1, max_length=80, pattern=r"\S")
     reason: str | None = Field(None, max_length=2000)
 
@@ -682,7 +698,8 @@ def post_report(report: FieldReportIn, response: Response) -> dict:
         raise HTTPException(status_code=503, detail="database unavailable") from None
 
 
-IMAGE_KINDS = Literal["true_colour", "radar_vh", "change", "false_colour", "scene_true_colour", "orthophoto"]
+IMAGE_KINDS = Literal["true_colour", "radar_vh", "change", "false_colour", "scene_true_colour", "orthophoto",
+                      "superres_sim"]
 
 
 @app.get("/events/{event_id}/image/{kind}/{role}.png")

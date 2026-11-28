@@ -21,4 +21,6 @@ RUN chmod 755 /usr/share/nginx/html/vendor /usr/share/nginx/html/vendor/fonts \
     && chmod 644 /usr/share/nginx/html/vendor/*.* /usr/share/nginx/html/vendor/fonts/*
 
 COPY index.html event.html field.html sw.js common.css version.js autodemo.js autodemo.css /usr/share/nginx/html/
+# Fingrid's whole grid (OpenStreetMap, ODbL) and its measured revisit for the autodemo's closing view (T59).
+COPY data/ /usr/share/nginx/html/data/
 COPY --chmod=755 40-config.sh /docker-entrypoint.d/40-config.sh

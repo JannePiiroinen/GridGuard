@@ -1,6 +1,6 @@
 // The autodemo (decision T47, docs/architecture.md "The control room's version and autodemo").
 //
-// A Play button walks the funnel by itself on the stack's own data in about two minutes, so a judge, a mentor
+// A Play button walks the funnel by itself on the stack's own data in under three minutes, so a judge, a mentor
 // or the stage sees the process without anyone clicking:
 // - read-only: it calls GET routes only; an option is highlighted, never clicked;
 // - every number in a caption is read from the API when the demo starts, never typed into the script;
@@ -31,8 +31,8 @@
   }
 
   const KIND_NAME = { true_colour: "true colour", scene_true_colour: "the best clear scene", false_colour: "false colour",
-    change: "the change itself", radar_vh: "radar", orthophoto: "MML's aerial photo" };
-  const KIND_ORDER = ["true_colour", "scene_true_colour", "false_colour", "change", "radar_vh", "orthophoto"];
+    change: "the change itself", radar_vh: "radar", superres_sim: "super-resolution (experimental)", orthophoto: "MML's aerial photo" };
+  const KIND_ORDER = ["true_colour", "scene_true_colour", "false_colour", "change", "radar_vh", "superres_sim", "orthophoto"];
   const REGISTER = { forest_use_declaration: ["forest-use declaration", "forest-use declarations"],
     field_parcel: ["field parcel", "field parcels"], building_permit: ["building permit", "building permits"],
     soil_extraction: ["soil-extraction permit", "soil-extraction permits"],
@@ -163,15 +163,22 @@
     };
     const pool = explainedAll.filter((e) => e.exp_kind === "forest_use_declaration");
     const explained = (pool.length ? pool : explainedAll).sort((a, b) => apart(b) - apart(a))[0] || null;
-    const [topDetail, explainedDetail] = await Promise.all([
+    // A known site the site watch raised again (T57): metal grown past the accepted state, the largest growth.
+    const watched = queue.filter((e) => String(e.obs_source || "").includes("row-metal-watch") && e.first_seen_at
+      && (!top || e.span_id !== top.span_id)).sort((a, b) => (b.area_m2 || 0) - (a.area_m2 || 0))[0] || null;
+    const local = (path) => fetch(path, { signal: AbortSignal.timeout(10000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const [topDetail, explainedDetail, watchedDetail, grid, coverage] = await Promise.all([
       top ? get(`/events/${top.event_id}`) : null,
       explained ? get(`/events/${explained.event_id}`).catch(() => null) : null,
+      watched ? get(`/events/${watched.event_id}`).catch(() => null) : null,
+      local("data/grid.geojson"), local("data/coverage.json"),
     ]);
     const now = Date.now();
     const next = spans.features.map((f) => f.properties.next_free_pass_at).filter((t) => t && new Date(t) > now)
       .sort((a, b) => new Date(a) - new Date(b))[0] || null;
     return {
       spans, features: spans.features, latest, byState, queue, top, topDetail, explained, explainedDetail, verify,
+      watched, watchedDetail, grid: grid && grid.features && grid.features.length ? grid : null, coverage,
       registers: registers && registers.features && registers.features.length ? registers : null,
       window: registers ? densest(spans.features, registers.features) : null,
       lines: [...new Set(spans.features.map((f) => f.properties.line_id))],
@@ -225,6 +232,11 @@
       paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
     m.addLayer({ id: "ad-detail-line", type: "line", source: "ad-detail",
       paint: { "line-color": ["get", "color"], "line-width": 2.5 } });
+    // Fingrid's whole grid for the closing view (T59), under the spans.
+    m.addSource("ad-grid", { type: "geojson", data: EMPTY });
+    m.addLayer({ id: "ad-grid-line", type: "line", source: "ad-grid", layout: { visibility: "none", "line-cap": "round" },
+      paint: { "line-color": "#009996", "line-opacity": 0,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 4, ["match", ["get", "kv"], 400, 1.6, 220, 1.2, 0.8], 8, 2.4] } }, below);
     m.addSource("ad-focus", { type: "geojson", data: EMPTY });
     m.addLayer({ id: "ad-focus-glow", type: "line", source: "ad-focus",
       paint: { "line-color": ["get", "color"], "line-opacity": 0.35, "line-blur": 2,
@@ -235,6 +247,7 @@
 
   function focusSpan(spanId, color, maxZoom = 14.5) {
     const m = map();
+    if (spanId == null) { if (m && m.getSource("ad-focus")) m.getSource("ad-focus").setData(EMPTY); return null; }
     const f = spanFeature(spanId);
     if (!m || !f) return null;
     m.getSource("ad-focus").setData({ type: "FeatureCollection",
@@ -507,20 +520,23 @@
         } });
 
       const kinds = d ? [...new Set((d.images || []).map((i) => i.kind))].sort((a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b)) : [];
+      const ways = kinds.filter((k) => k !== "superres_sim");  // the experimental view is shown and said on its own (T58)
       if (kinds.length) {
-        const names = kinds.map((k) => KIND_NAME[k] || k);
+        const names = ways.map((k) => KIND_NAME[k] || k);
         const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
         const img = (k, role) => (d.images || []).find((i) => i.kind === k && i.role === role);
         const year = (i) => (i && i.taken_from ? new Date(i.taken_from).getFullYear() : null);
         const y0 = year(img(kinds[0], "before")), y1 = year(img(kinds[0], "after"));
-        const others = kinds.slice(1).filter((k) => k !== "orthophoto");
+        const others = kinds.slice(1).filter((k) => k !== "orthophoto" && k !== "superres_sim");
         const ortho = kinds.includes("orthophoto");
+        const superres = kinds.includes("superres_sim");  // experimental and simulated (T58)
         // Where to look: the observed change with LOOK_M on either side of it, so what stands beside and under the
         // line is in view on any screen, a phone's too, and every kind of image shows the same window.
         const view = d.observation && d.observation.geom ? around(d.observation.geom, LOOK_M, LOOK_ALONG_M) : null;
         const seenBy = String((o && o.source) || "").startsWith("sentinel-1") ? "Sentinel-1 radar" : "Sentinel-2";
-        const LEAD = 1200, ORTHO = 5800, SWEEP = 900 + 4200 + 600 + 1600 + 700, OTHER = 1300, END = 3600;
-        out.push({ title: "Look closer", ms: (ortho ? LEAD + ORTHO : 0) + SWEEP + others.length * OTHER + (ortho ? END : 0) + 400,
+        const LEAD = 1200, ORTHO = 5800, SWEEP = 900 + 4200 + 600 + 1600 + 700, OTHER = 1300, SR = 6200, END = 3600;
+        out.push({ title: "Look closer", ms: (ortho ? LEAD + ORTHO : 0) + SWEEP + others.length * OTHER + (superres ? SR : 0)
+            + (ortho ? END : 0) + 400,
           caption: ortho
             ? `What stands there: MML's aerial photo, half a metre a pixel. The red line marks what the free ${seenBy} saw: ${what}. © Maanmittauslaitos`
             : y0 && y1
@@ -562,13 +578,22 @@
             await wait(700);
             if (!live(tok)) return;
             if (others.length) {
-              say(`The same place processed ${N(plural(kinds.length, "way", "ways"))}: ${esc(list)}.`, tok);
+              say(`The same place processed ${N(plural(ways.length, "way", "ways"))}: ${esc(list)}.`, tok);
               for (const k of others) {
                 choose(k);
                 frame(0);
                 await wait(OTHER);
                 if (!live(tok)) return;
               }
+            }
+            if (superres) {
+              // What a super-resolution model would add, said with the team's own measured result (T28, T58).
+              choose("superres_sim");
+              frame(0);
+              say(`${N("Experimental", "amber")}: free Sentinel-2 sharpened to 2.5 m, as a model such as SEN2SR would. `
+                + `Simulated, and open to interpretation: in the team's own test such models saw no more than this, and invented edges.`, tok);
+              await wait(SR);
+              if (!live(tok)) return;
             }
             if (ortho) {
               choose("orthophoto");
@@ -646,7 +671,8 @@
         if (c.visit) parts.push(`a crew${c.visit.delay_h != null ? ` in about ${N(hours(c.visit.delay_h))}` : ""}`);
         if (parts.length) {
           const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}` : parts[0];
-          out.push({ title: "Free first, paid only if needed", ms: 6500,
+          const PICK = 1500, KNOWN = 5200;
+          out.push({ title: "A person decides", ms: 600 + 3 * PICK + KNOWN + 400,
             caption: `${said.charAt(0).toUpperCase()}${said.slice(1)}. A person decides; nothing is paid before that.`,
             async enter(tok) {
               if (!(await show("event", tok, t.event_id))) return;
@@ -654,20 +680,67 @@
               scrollFrameTo(section);
               spot(section, { frame: true, pad: 10 });
               await wait(600);
-              const options = [...(fdoc().querySelectorAll("#options .option") || [])].slice(0, 3);
+              const all = [...(fdoc().querySelectorAll("#options .option") || [])];
+              const options = all.slice(0, 3);
+              const pick = (opt) => {
+                all.forEach((x) => x.classList.remove("ad-pick"));
+                if (opt) { opt.classList.add("ad-pick"); spot(opt, { frame: true, pad: 6 }); }
+              };
               for (const opt of options) {
                 if (!live(tok)) return;
-                options.forEach((x) => x.classList.remove("ad-pick"));
-                opt.classList.add("ad-pick");
-                spot(opt, { frame: true, pad: 6 });
-                await wait(1500);
+                pick(opt);
+                await wait(PICK);
               }
               if (!live(tok)) return;
-              options.forEach((x) => x.classList.remove("ad-pick"));
+              // A known site (T56): what a person would press for a yard everyone knows. Highlighted, never clicked.
+              const known = fdoc().querySelector("#options .option.accept");
+              if (known) {
+                pick(known);
+                say(`For a site everyone knows, such as this yard, a person presses ${N("No action: known site")}. `
+                  + `What is there now becomes its normal: no crew, no image, and not a false alarm.`, tok);
+                await wait(KNOWN);
+                if (!live(tok)) return;
+              }
+              pick(null);
               spot(section, { frame: true, pad: 8 });
             } });
         }
       }
+    }
+
+    const wd = D.watchedDetail, we = D.watched;
+    if (we && wd && wd.observation) {
+      const rule = wd.site_watch || {};
+      const area = Math.round(we.area_m2 || wd.observation.area_m2 || 0);
+      const wview = wd.observation.geom ? around(wd.observation.geom, LOOK_M, LOOK_M) : null;
+      const hasOrtho = (wd.images || []).some((i) => i.kind === "orthophoto");
+      const threshold = rule.min_new_m2 ? `at least ${N(`${rule.min_new_m2} m²`)} more, held on ${N(plural(rule.min_orbits, "orbit", "orbits"))}` : "a clear growth";
+      out.push({ title: "Quiet until something moves", ms: 12500,
+        caption: `${N(we.span_id, "red")} is a known site too: its summer is its accepted normal, and pass after pass it stayed quiet. `
+          + `From ${N(day(we.first_seen_at))}, ${N(`${area} m²`, "red")} more metal stayed${we.passes_agreeing ? `, seen on ${N(plural(we.passes_agreeing, "pass", "passes"))} since` : ""}.`,
+        async enter(tok) {
+          if (!(await show("event", tok, we.event_id))) return;
+          const w = S.frame.contentWindow, doc = fdoc();
+          const box = fq("#compare-row .box");
+          scrollFrameTo(box || fq(".title"), "start");
+          spot(box || fq(".title"), { frame: true, pad: 8 });
+          if (hasOrtho) {
+            const b = doc.querySelector('#kinds button[data-kind="orthophoto"]');
+            if (b && b.getAttribute("aria-pressed") !== "true") b.click();
+            await wait(900);
+            if (!live(tok)) return;
+            const m = (w.gridguardCompare || [])[0];
+            if (m && wview) m.fitBounds(wview, { padding: 12, duration: 2400, essential: true });
+          }
+          await wait(5600);
+          if (!live(tok)) return;
+          say(`The same site does not alarm on every pass. It comes back only when clearly more metal stays: ${threshold}, `
+            + `as when containers or wrecks are brought in. The red marks the new metal.`, tok);
+        },
+        leave() {
+          const first = fq("#kinds button");
+          if (first && first.getAttribute("aria-pressed") !== "true") first.click();
+        } });
     }
 
     if (D.verify && D.verify.checked != null) {
@@ -692,13 +765,66 @@
         } });
     }
 
-    out.push({ title: "Your turn", ms: 7000,
-      caption: `Every free pass compared, the known explained away, ${N(plural(queued, "finding", "findings"), "red")} for a person. `
-        + `Your turn: click any span, or press ${N("▶")} to watch again.`,
+    const cov = D.coverage;
+    if (D.grid && cov && cov.grid_km) {
+      out.push({ title: "The whole grid", ms: 11000,
+        caption: `Today ${N(plural(D.lines.length, "line", "lines"))}, ${N(`${D.km.toFixed(0)} km`)}. The same free passes cover all `
+          + `${N(`${Math.round(cov.grid_km).toLocaleString("en-GB")} km`, "teal")} of Fingrid's grid as OpenStreetMap tags it: `
+          + `by ESA's published plans a free look every ${N(hours(cov.gap_h_median), "teal")} at the median, within ${N(hours(cov.gap_h_p95))} on 95% of it.`,
+        async enter(tok) {
+          await show("map", tok);
+          spot(document.querySelector("main"), { pad: -2, soft: true });
+          const m = map();
+          m.setLayoutProperty("ad-grid-line", "visibility", "visible");
+          m.setPaintProperty("ad-grid-line", "line-opacity", 0);
+          focusSpan(null);
+          const gb = new maplibregl.LngLatBounds();
+          for (const f of D.grid.features) for (const c of f.geometry.coordinates) gb.extend(c);
+          m.fitBounds(gb, { padding: PAD(), duration: 4200, essential: true });
+          // The grid lights up as the camera rises.
+          const t0 = performance.now();
+          for (;;) {
+            if (!live(tok)) return;
+            const k = Math.min(1, (performance.now() - t0) / 3600);
+            m.setPaintProperty("ad-grid-line", "line-opacity", 0.85 * k);
+            if (k >= 1) break;
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+          }
+        } });
+    }
+
+    const regs = D.registers ? D.registers.features.length : null;
+    out.push({ title: "GridGuard", ms: 9000,
+      caption: `Your turn: click anywhere to explore the control room, or press ${N("▶")} to watch again.`,
       async enter(tok) {
         await show("map", tok);
         spot(null);
-        map().fitBounds(boundsOf(D.features), { padding: PAD(), duration: 1600, essential: true });
+        const m = map();
+        if (D.grid && m.getLayer("ad-grid-line")) {
+          m.setLayoutProperty("ad-grid-line", "visibility", "visible");
+          m.setPaintProperty("ad-grid-line", "line-opacity", 0.5);
+        } else {
+          m.fitBounds(boundsOf(D.features), { padding: PAD(), duration: 1600, essential: true });
+        }
+        const card = document.createElement("div");
+        card.className = "ad-card";
+        card.setAttribute("role", "status");
+        const stat = (n, label, cls = "") => `<div><b class="${cls}">${esc(n)}</b><span>${esc(label)}</span></div>`;
+        card.innerHTML = `<div class="ad-card-in">
+            <div class="ad-card-brand">GridGuard</div>
+            <p class="ad-card-line">Every free pass compared.<br>The known explained away.<br><em>Only the unexplained reaches a person.</em></p>
+            <div class="ad-card-stats">
+              ${stat(`${D.km.toFixed(0)} km`, "watched on every free pass")}
+              ${regs != null ? stat(regs.toLocaleString("en-GB"), "open register entries checked", "teal") : ""}
+              ${stat(D.latest.size, "spans with a change")}
+              ${stat(queued, queued === 1 ? "for a person" : "for a person to decide", "red")}
+            </div>
+            <p class="ad-card-foot">Team 18 · CASSINI Hackathon Finland 2026 · Contains modified Copernicus Sentinel data 2026 ·
+              © Maanmittauslaitos · © OpenStreetMap contributors</p>
+          </div>`;
+        document.body.appendChild(card);
+        S.card = card;
+        requestAnimationFrame(() => card.classList.add("on"));
       } });
     return out;
   }
@@ -782,6 +908,11 @@
     if (m && m.getSource("ad-focus")) m.getSource("ad-focus").setData(EMPTY);
     if (m && m.getSource("ad-detail")) m.getSource("ad-detail").setData(EMPTY);
     registersShow(false);
+    if (m && m.getLayer("ad-grid-line")) {
+      m.setLayoutProperty("ad-grid-line", "visibility", "none");
+      m.setPaintProperty("ad-grid-line", "line-opacity", 0);
+    }
+    if (S.card) { S.card.remove(); S.card = null; }
     S.target = null;
   }
 
@@ -836,7 +967,7 @@
     const el = document.createElement("div");
     el.className = "ad-welcome";
     el.setAttribute("role", "status");
-    el.innerHTML = `<b>GridGuard, live</b> on Fingrid's two 110 kV lines. The two-minute tour plays by itself;
+    el.innerHTML = `<b>GridGuard, live</b> on Fingrid's two 110 kV lines. The tour plays by itself;
       <span>click anywhere to explore on your own, or press <kbd>▶ Play demo</kbd> to watch it again.</span>`;
     document.body.appendChild(el);
     return el;
@@ -848,7 +979,7 @@
     btn.classList.add("ad-hint");
     const tip = document.createElement("div");
     tip.className = "ad-tip";
-    tip.textContent = "Watch the two-minute tour again";
+    tip.textContent = "Watch the tour again";
     document.body.appendChild(tip);
     const r = btn.getBoundingClientRect();
     tip.style.left = `${Math.max(8, r.left + r.width / 2 - 120)}px`;
@@ -903,6 +1034,7 @@
     btn.removeAttribute("aria-busy");
     btn.innerHTML = label;
     if (D.registers) map().getSource("ad-registers").setData(D.registers);
+    if (D.grid) map().getSource("ad-grid").setData(D.grid);
     const header = document.querySelector("header");
     document.documentElement.style.setProperty("--ad-top", `${header ? header.offsetHeight : 64}px`);
     const frame = document.createElement("iframe");

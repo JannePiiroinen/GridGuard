@@ -116,3 +116,30 @@ def test_explainer_feature_carries_kind_source_validity_and_the_simulated_flag()
 def test_explainers_view_simplifies_for_the_map_only_and_reads_every_kind_by_default():
     assert "ST_SimplifyPreserveTopology" in EXPLAINERS_SQL
     assert "%(kind)s::text IS NULL" in EXPLAINERS_SQL
+
+
+from app.main import SITE_WATCH, ActionIn, changed_since_dismissed  # noqa: E402
+
+
+def test_accept_is_an_action_and_needs_no_reason():
+    assert ActionIn(action="accept", set_by="Petri").action == "accept"
+
+
+def test_a_dismissal_still_needs_its_reason():
+    with pytest.raises(ValueError):
+        ActionIn(action="dismiss", set_by="Petri", reason=" ")
+
+
+def test_an_accepted_site_comes_back_only_when_the_change_begins_after_the_decision():
+    at = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+    later = datetime(2026, 12, 5, tzinfo=timezone.utc)
+    earlier = datetime(2026, 9, 1, tzinfo=timezone.utc)
+    row = {"latest_action": "accept", "latest_action_at": at}
+    assert changed_since_dismissed({**row, "first_seen_at": later})
+    assert not changed_since_dismissed({**row, "first_seen_at": earlier})
+    assert not changed_since_dismissed({**row, "first_seen_at": None})
+    assert not changed_since_dismissed({"latest_action": "route", "latest_action_at": at, "first_seen_at": later})
+
+
+def test_the_site_watch_rule_says_its_area_in_square_metres():
+    assert SITE_WATCH["min_new_m2"] == SITE_WATCH["min_new_px"] * SITE_WATCH["pixel_m2"]

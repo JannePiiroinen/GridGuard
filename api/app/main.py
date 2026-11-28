@@ -513,8 +513,11 @@ def post_report(report: FieldReportIn, response: Response) -> dict:
         raise HTTPException(status_code=503, detail="database unavailable") from None
 
 
+IMAGE_KINDS = Literal["true_colour", "radar_vh", "change", "false_colour", "scene_true_colour", "orthophoto"]
+
+
 @app.get("/events/{event_id}/image/{kind}/{role}.png")
-def event_image(event_id: int, kind: Literal["true_colour", "radar_vh"], role: Literal["before", "after"],
+def event_image(event_id: int, kind: IMAGE_KINDS, role: Literal["before", "after"],
                 request: Request) -> Response:
     """One of an event's before and after images, as stored by the engine. Its SHA-256 is the ETag."""
     rows = query(
@@ -528,6 +531,57 @@ def event_image(event_id: int, kind: Literal["true_colour", "radar_vh"], role: L
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(content=bytes(rows[0]["png"]), media_type="image/png", headers=headers)
+
+
+# The explanation rate (decision T32): the share of the changes near the line that the registers
+# explain, said as two numbers. Counted over the real events whose check could run (unchecked ones say
+# nothing either way); seed rows are left out. The operator's own project is the Metsäkeskus
+# declarations with purpose code 5 (land-use change), as the engine writes it into explainer.version.
+STATS_SQL = """
+    WITH e AS (
+        SELECT ev.event_id, ev.state, coalesce(o.area_m2, 0) AS area_m2,
+               x.exp_id IS NOT NULL AND ev.state = 'explained' AS explained,
+               coalesce(x.simulated, false) AS by_simulated,
+               coalesce(x.version LIKE 'purpose-5 %%', false) AS by_operator_project
+        FROM event ev
+        LEFT JOIN observation o ON o.obs_id = ev.obs_id
+        LEFT JOIN explainer x ON x.exp_id = ev.exp_id
+        WHERE NOT ev.simulated AND ev.state IN ('explained', 'unexplained')
+    )
+    SELECT count(*) AS events,
+           coalesce(sum(area_m2), 0) AS area_m2,
+           count(*) FILTER (WHERE explained AND NOT by_simulated) AS ev_open,
+           coalesce(sum(area_m2) FILTER (WHERE explained AND NOT by_simulated), 0) AS area_open,
+           count(*) FILTER (WHERE explained AND NOT by_simulated AND NOT by_operator_project) AS ev_open_wo,
+           coalesce(sum(area_m2) FILTER (WHERE explained AND NOT by_simulated AND NOT by_operator_project), 0) AS area_open_wo,
+           count(*) FILTER (WHERE explained) AS ev_with_sim,
+           coalesce(sum(area_m2) FILTER (WHERE explained), 0) AS area_with_sim,
+           (SELECT count(*) FROM event WHERE NOT simulated AND state = 'unchecked') AS unchecked
+    FROM e
+"""
+
+
+def share(part, whole):
+    return round(float(part) / float(whole), 3) if whole else None
+
+
+@app.get("/stats/explained")
+def stats_explained() -> dict:
+    """The explanation rate as two numbers (T32): all open data, and without the grid company's own
+    project; by changed area and by event, with the sample and how it was measured."""
+    r = query(STATS_SQL)[0]
+    return {
+        "all_open_data": {"area_share": share(r["area_open"], r["area_m2"]), "event_share": share(r["ev_open"], r["events"])},
+        "without_operator_project": {"area_share": share(r["area_open_wo"], r["area_m2"]),
+                                     "event_share": share(r["ev_open_wo"], r["events"])},
+        "with_simulated_worklist": {"area_share": share(r["area_with_sim"], r["area_m2"]),
+                                    "event_share": share(r["ev_with_sim"], r["events"]), "simulated": True},
+        "sample": {"events": r["events"], "changed_ha": round(float(r["area_m2"]) / 10000, 2), "unchecked_left_out": r["unchecked"]},
+        "how": ("Real events whose check could run (explained or unexplained), seed rows left out. An event counts as "
+                "explained when the engine matched it to an explainer that held. Open data: every explainer that is not "
+                "simulated. Without the operator's project: Metsakeskus declarations with purpose code 5 (land-use change) "
+                "do not count. The simulated work list is reported separately and never as a measured number."),
+    }
 
 
 @app.get("/log/verify")

@@ -204,6 +204,14 @@ and each session writes only under its own.
 
 ### Janne
 
+- `GET /stats/explained` (contract, T32): the explanation rate by changed area and by event, as all open
+  data and without the grid company's own project (Metsäkeskus purpose code 5, from
+  `explainer.version`), with the simulated work list reported apart and marked; counted over the real
+  events whose check could run, seed rows left out, with the sample and how it was measured.
+- Petri's two fixes from the code channel: the image route takes the four new kinds (`change`,
+  `false_colour`, `scene_true_colour`, `orthophoto`; an unknown kind is still a 422), and a kind with one
+  image only (the change itself) is shown alone, without the line to drag. J-5 dropped (T42: the stage
+  shows the field view in a browser). 36 API unit tests.
 - `GET /log/verify` (contract): `ledger_verify()` with the links checked, the first bad link (null when
   the chain holds), the head and when it was verified. The control room's bar has a Log button that
   recomputes every link on demand and turns green with the count or red with the broken link, for the

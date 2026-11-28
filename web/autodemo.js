@@ -1,6 +1,6 @@
 // The autodemo (decision T47, docs/architecture.md "The control room's version and autodemo").
 //
-// A Play button walks the funnel by itself on the stack's own data in about 90 seconds, so a judge, a mentor
+// A Play button walks the funnel by itself on the stack's own data in about two minutes, so a judge, a mentor
 // or the stage sees the process without anyone clicking:
 // - read-only: it calls GET routes only; an option is highlighted, never clicked;
 // - every number in a caption is read from the API when the demo starts, never typed into the script;
@@ -19,6 +19,7 @@
   const N = (v, cls = "") => `<span class="n ${cls}">${esc(v)}</span>`;
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const dayYear = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "open");
   const hoursUntil = (iso) => Math.max(0, Math.round((new Date(iso) - Date.now()) / 36e5));
   const hours = (h) => `${Math.round(h)} h`;  // the next free look is said in hours everywhere (T40)
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -41,6 +42,25 @@
     const r = REGISTER[kind] || [String(kind).replaceAll("_", " "), `${String(kind).replaceAll("_", " ")}s`];
     return n === 1 ? r[0] : r[1];
   };
+  // The open registers in the order the walk shows them: who publishes each, its colour on the map, and what it
+  // can explain (the engine's rules, explainers.py). A permit's point is drawn as an assumed site around it.
+  const REGISTERS = [
+    { kind: "forest_use_declaration", by: "the Finnish Forest Centre", color: "#2e7d32",
+      what: "A declared felling explains a felling inside the declared area while the declaration is valid." },
+    { kind: "field_parcel", by: "the Finnish Food Authority", color: "#d19a00",
+      what: "Farming explains a change on its own field." },
+    { kind: "soil_extraction", by: "the Finnish Environment Institute (SYKE)", color: "#8d5a2b",
+      what: "A permitted pit explains earthworks inside it; each point is drawn as an assumed pit around it." },
+    { kind: "building_permit", by: "SYKE's Ryhti register", color: "#7b4fa0",
+      what: "A permit explains building work beside the line, never what stands in the right-of-way; each point is drawn as an assumed site." },
+    { kind: "operator_worklist", by: "the operator's own work list", color: "#3d5560",
+      what: "Planned clearing explains clearing in the right-of-way it names." },
+  ];
+  const REG = Object.fromEntries(REGISTERS.map((r) => [r.kind, r]));
+  const regColor = (kind) => (REG[kind] ? REG[kind].color : "#5d717b");
+  const swatch = (kind) => `<span aria-hidden="true" style="display:inline-block;width:.75em;height:.75em;border-radius:2px;`
+    + `margin-right:.3em;vertical-align:baseline;background:${regColor(kind)}"></span>`;
+  const SIM = ' <span class="n">(simulated)</span>';
 
   // What the finding is, in a few words, from the source that raised it (the engine's names, events.py).
   function finding(source) {
@@ -69,11 +89,57 @@
     return sum;
   }
 
+  // Every position of a geometry, at any depth (a line, a polygon, a multipolygon).
+  function coords(g, out = []) {
+    const walk = (c) => (typeof c[0] === "number" ? out.push(c) : c.forEach(walk));
+    if (g && g.coordinates) walk(g.coordinates);
+    return out;
+  }
+  function centreOf(g) {
+    const pts = coords(g);
+    if (!pts.length) return null;
+    return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  }
+  // A geometry's bounds with `metres` around it: [[west, south], [east, north]].
+  function around(g, metres) {
+    const pts = coords(g);
+    if (!pts.length) return null;
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (const [x, y] of pts) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
+    const dy = metres / 110570, dx = metres / (111320 * Math.cos((((s + n) / 2) * Math.PI) / 180));
+    return [[w - dx, s - dy], [e + dx, n + dy]];
+  }
+
+  // Where the registers are thickest along the line: the span whose surroundings hold the most kinds of register,
+  // then the most entries. The walk zooms there, so each register's areas can be told apart on the map.
+  const NEAR_KM = 2.2;
+  const LOOK_M = 110;  // the margin around a finding's change in the image step
+  function densest(spanFeatures, regFeatures) {
+    const pts = regFeatures.map((f) => ({ kind: f.properties.kind, c: centreOf(f.geometry) })).filter((p) => p.c);
+    let best = null;
+    for (const s of spanFeatures) {
+      const line = s.geometry.coordinates;
+      const c = line[Math.floor(line.length / 2)];
+      const kx = 111.32 * Math.cos((c[1] * Math.PI) / 180), ky = 110.57;
+      const kinds = new Set();
+      let n = 0;
+      for (const p of pts) {
+        if (Math.abs((p.c[0] - c[0]) * kx) <= NEAR_KM && Math.abs((p.c[1] - c[1]) * ky) <= NEAR_KM) { kinds.add(p.kind); n++; }
+      }
+      const score = kinds.size * 1e5 + n;
+      if (!best || score > best.score) best = { score, c };
+    }
+    if (!best) return null;
+    const [x, y] = best.c, dx = NEAR_KM / (111.32 * Math.cos((y * Math.PI) / 180)), dy = NEAR_KM / 110.57;
+    return [[x - dx, y - dy], [x + dx, y + dy]];
+  }
+
   // ---- The data, read once when Play is pressed ----
   async function load() {
-    const [spans, events, hybrid, maintenance, verify] = await Promise.all([
+    const [spans, events, hybrid, maintenance, verify, registers] = await Promise.all([
       get("/spans"), get("/events"), get("/queue/hybrid"), get("/queue/maintenance"),
       get("/log/verify").catch(() => null),
+      get("/explainers").catch(() => null),  // an older service without the route: the walk is skipped
     ]);
     const latest = new Map();
     for (const e of events) if (!latest.has(e.span_id)) latest.set(e.span_id, e);
@@ -94,12 +160,17 @@
     };
     const pool = explainedAll.filter((e) => e.exp_kind === "forest_use_declaration");
     const explained = (pool.length ? pool : explainedAll).sort((a, b) => apart(b) - apart(a))[0] || null;
-    const [topDetail] = await Promise.all([top ? get(`/events/${top.event_id}`) : null]);
+    const [topDetail, explainedDetail] = await Promise.all([
+      top ? get(`/events/${top.event_id}`) : null,
+      explained ? get(`/events/${explained.event_id}`).catch(() => null) : null,
+    ]);
     const now = Date.now();
     const next = spans.features.map((f) => f.properties.next_free_pass_at).filter((t) => t && new Date(t) > now)
       .sort((a, b) => new Date(a) - new Date(b))[0] || null;
     return {
-      spans, features: spans.features, latest, byState, queue, top, topDetail, explained, verify,
+      spans, features: spans.features, latest, byState, queue, top, topDetail, explained, explainedDetail, verify,
+      registers: registers && registers.features && registers.features.length ? registers : null,
+      window: registers ? densest(spans.features, registers.features) : null,
       lines: [...new Set(spans.features.map((f) => f.properties.line_id))],
       km: km(spans.features), nextPass: next,
       back: queue.find((e) => e.changed_since_dismissed) || null,
@@ -132,9 +203,26 @@
   }
   const PAD = () => ({ top: 70, left: 70, right: 70, bottom: (S && S.bar ? S.bar.offsetHeight : 160) + 50 });
 
+  const EMPTY = { type: "FeatureCollection", features: [] };
+  const REG_COLOR = ["match", ["get", "kind"], ...REGISTERS.flatMap((r) => [r.kind, r.color]), "#5d717b"];
+
   function ensureFocusLayer(m) {
     if (m.getSource("ad-focus")) return;
-    m.addSource("ad-focus", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    // The open registers, under the spans so the line stays on top; hidden until a step shows them.
+    const below = m.getLayer("spans-glow") ? "spans-glow" : undefined;
+    m.addSource("ad-registers", { type: "geojson", data: EMPTY });
+    m.addLayer({ id: "ad-reg-fill", type: "fill", source: "ad-registers", layout: { visibility: "none" },
+      paint: { "fill-color": REG_COLOR, "fill-opacity": 0.3 } }, below);
+    m.addLayer({ id: "ad-reg-line", type: "line", source: "ad-registers", layout: { visibility: "none" },
+      paint: { "line-color": REG_COLOR, "line-opacity": 0.6,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.6, 14, 1.8] } }, below);
+    // One explained change and the register entry that explains it, above the line.
+    m.addSource("ad-detail", { type: "geojson", data: EMPTY });
+    m.addLayer({ id: "ad-detail-fill", type: "fill", source: "ad-detail",
+      paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
+    m.addLayer({ id: "ad-detail-line", type: "line", source: "ad-detail",
+      paint: { "line-color": ["get", "color"], "line-width": 2.5 } });
+    m.addSource("ad-focus", { type: "geojson", data: EMPTY });
     m.addLayer({ id: "ad-focus-glow", type: "line", source: "ad-focus",
       paint: { "line-color": ["get", "color"], "line-opacity": 0.35, "line-blur": 2,
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 16, 12, 28, 16, 44] } });
@@ -153,10 +241,26 @@
   }
 
   function popup(f, html, red) {
+    popupAt(boundsOf([f]).getCenter(), html, red);
+  }
+  function popupAt(lngLat, html, red) {
     if (S.popup) S.popup.remove();
-    const b = boundsOf([f]);
     S.popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: `ad-popup${red ? " red" : ""}`,
-      offset: 18, maxWidth: "320px" }).setLngLat(b.getCenter()).setHTML(html).addTo(map());
+      offset: 18, maxWidth: "320px" }).setLngLat(lngLat).setHTML(html).addTo(map());
+  }
+
+  // The registers on the map: `null` all of them, a kind to light that one, "faint" all as a backdrop, false hidden.
+  function registersShow(kind) {
+    const m = map();
+    if (!m || !m.getLayer("ad-reg-fill")) return;
+    const vis = kind === false ? "none" : "visible";
+    m.setLayoutProperty("ad-reg-fill", "visibility", vis);
+    m.setLayoutProperty("ad-reg-line", "visibility", vis);
+    if (kind === false) return;
+    const lit = ["==", ["get", "kind"], typeof kind === "string" ? kind : ""];
+    const one = kind && kind !== "faint";
+    m.setPaintProperty("ad-reg-fill", "fill-opacity", one ? ["case", lit, 0.5, 0.04] : kind === "faint" ? 0.08 : 0.3);
+    m.setPaintProperty("ad-reg-line", "line-opacity", one ? ["case", lit, 0.95, 0.08] : kind === "faint" ? 0.2 : 0.6);
   }
 
   // ---- The spotlight follows its target every frame (the map moves, the page scrolls) ----
@@ -294,18 +398,79 @@
         }
       } });
 
-    if (D.explained) {
-      const e = D.explained;
-      out.push({ title: "The known is explained away", ms: 9000,
-        caption: `Most change has a reason. Here a ${N(register(e.exp_kind), "teal")} covers it: where, when and what kind all match, `
-          + `so it never reaches a person.`,
+    // Every open register on the map, one at a time: what the engine checks each change against.
+    if (D.registers) {
+      const count = new Map();
+      for (const f of D.registers.features) count.set(f.properties.kind, (count.get(f.properties.kind) || 0) + 1);
+      const order = [...REGISTERS.map((r) => r.kind).filter((k) => count.has(k)), ...[...count.keys()].filter((k) => !REG[k])];
+      const simulated = new Set(D.registers.features.filter((f) => f.properties.simulated).map((f) => f.properties.kind));
+      const total = D.registers.features.length;
+      const INTRO = 3600, PER = 2900, OUTRO = 3400;
+      out.push({ title: "Every open register, on the map", ms: INTRO + order.length * PER + OUTRO,
+        caption: `Each change is checked against the open registers: ${N(total.toLocaleString("en-GB"), "teal")} entries from `
+          + `${N(plural(order.length, "register", "registers"))} along the lines, all of them open data.`,
         async enter(tok) {
           await show("map", tok);
           spot(document.querySelector("main"), { pad: -2, soft: true });
-          const f = focusSpan(e.span_id, "#009996", 13.6);
-          await wait(2300);
-          if (!live(tok) || !f) return;
-          popup(f, `<b class="mono">${esc(e.span_id)}</b> · explained<br>${esc(e.reason)}. Checked where, when and what kind.`, false);
+          registersShow(null);
+          const m = map();
+          m.fitBounds(boundsOf(D.features), { padding: PAD(), duration: 900, essential: true });
+          await wait(1500);
+          if (!live(tok)) return;
+          if (D.window) m.fitBounds(D.window, { padding: PAD(), duration: 2000, essential: true });
+          await wait(INTRO - 1500);
+          for (const k of order) {
+            if (!live(tok)) return;
+            registersShow(k);
+            const r = REG[k], n = count.get(k);
+            say(`${swatch(k)}${N(n.toLocaleString("en-GB"))} ${register(k, n)} from ${r ? r.by : "an open register"}`
+              + `${simulated.has(k) ? SIM : ""}. ${r ? r.what : ""}`, tok);
+            await wait(PER);
+          }
+          if (!live(tok)) return;
+          registersShow(null);
+          say(`Every change is checked against all of them: where, when and what kind must fit. Lying near one explains nothing.`, tok);
+        } });
+    }
+
+    if (D.explained) {
+      const e = D.explained, xd = D.explainedDetail;
+      const x = xd && (xd.explainers || []).find((v) => v.role === "explains");
+      const o = xd && xd.observation;
+      const r = REG[e.exp_kind];
+      const drawn = !!(x && x.geom && o && o.geom);
+      out.push({ title: "The known is explained away", ms: 10000,
+        caption: drawn
+          ? `Most change has a reason. A ${swatch(e.exp_kind)}${N(register(e.exp_kind), "teal")}${r ? ` from ${r.by}` : ""} covers this one: `
+            + `the change (red) lies inside it, came after it and is the kind it declares. It never reaches a person.`
+          : `Most change has a reason. Here a ${N(register(e.exp_kind), "teal")} covers it: where, when and what kind all match, `
+            + `so it never reaches a person.`,
+        async enter(tok) {
+          await show("map", tok);
+          spot(document.querySelector("main"), { pad: -2, soft: true });
+          const m = map();
+          if (!drawn) {
+            const f = focusSpan(e.span_id, "#009996", 13.6);
+            await wait(2300);
+            if (!live(tok) || !f) return;
+            popup(f, `<b class="mono">${esc(e.span_id)}</b> · explained<br>${esc(e.reason)}. Checked where, when and what kind.`, false);
+            return;
+          }
+          registersShow("faint");
+          m.getSource("ad-detail").setData({ type: "FeatureCollection", features: [
+            { type: "Feature", geometry: x.geom, properties: { color: regColor(x.kind), opacity: 0.3 } },
+            { type: "Feature", geometry: o.geom, properties: { color: "#d4121e", opacity: 0.5 } },
+          ] });
+          const b = new maplibregl.LngLatBounds();
+          for (const c of [...coords(x.geom), ...coords(o.geom)]) b.extend(c);
+          m.fitBounds(b, { padding: PAD(), maxZoom: 15.5, duration: 2400, essential: true });
+          await wait(2500);
+          if (!live(tok)) return;
+          const id = String(x.source || "").split(":").pop();
+          popupAt(centreOf(o.geom), `<b class="mono">${esc(e.span_id)}</b> · explained<br>`
+            + `${swatch(x.kind)}${esc(register(x.kind).replace(/^./, (c) => c.toUpperCase()))} <span class="mono">${esc(id)}</span>, `
+            + `valid ${esc(dayYear(x.valid_from))} to ${esc(dayYear(x.valid_to))}.<br>`
+            + `The change, seen ${esc(dayYear(o.t_start))} to ${esc(dayYear(o.t_end))}, lies inside it.${x.simulated ? " (simulated)" : ""}`, false);
         } });
     }
 
@@ -347,59 +512,66 @@
         const y0 = year(img(kinds[0], "before")), y1 = year(img(kinds[0], "after"));
         const others = kinds.slice(1).filter((k) => k !== "orthophoto");
         const ortho = kinds.includes("orthophoto");
-        // Where to look: the middle of the observed change, so the zoom lands on the finding.
-        const pts = [];
-        const walk = (c) => (typeof c[0] === "number" ? pts.push(c) : c.forEach(walk));
-        if (d.observation && d.observation.geom) walk(d.observation.geom.coordinates);
-        const focus = pts.length ? [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length] : null;
-        out.push({ title: "Look closer", ms: 6900 + others.length * 1300 + (ortho ? 5600 : 0) + 2600 + 4200,
-          caption: y0 && y1
-            ? `Before and after on the same ground: summer ${N(y0)} against summer ${N(y1)}. The line moves slowly across the site.`
-            : `Before and after on the same ground. The line moves slowly across the site.`,
+        // Where to look: the observed change with LOOK_M around it, so what stands beside and under the line is in
+        // view on any screen, a phone's too, and every kind of image shows the same window.
+        const view = d.observation && d.observation.geom ? around(d.observation.geom, LOOK_M) : null;
+        const seenBy = String((o && o.source) || "").startsWith("sentinel-1") ? "Sentinel-1 radar" : "Sentinel-2";
+        const LEAD = 1200, ORTHO = 5800, SWEEP = 900 + 4200 + 600 + 1600 + 700, OTHER = 1300, END = 3600;
+        out.push({ title: "Look closer", ms: (ortho ? LEAD + ORTHO : 0) + SWEEP + others.length * OTHER + (ortho ? END : 0) + 400,
+          caption: ortho
+            ? `What stands there: MML's aerial photo, half a metre a pixel. The red line marks what the free ${seenBy} saw: ${what}. © Maanmittauslaitos`
+            : y0 && y1
+              ? `Before and after on the same ground: summer ${N(y0)} against summer ${N(y1)}. The line moves slowly across the site.`
+              : `Before and after on the same ground. The line moves slowly across the site.`,
           async enter(tok) {
             if (!(await show("event", tok, t.event_id))) return;
             const w = S.frame.contentWindow, doc = fdoc();
             const button = (k) => doc.querySelector(`#kinds button[data-kind="${k}"]`);
             const map0 = () => (w.gridguardCompare || [])[0];
+            const choose = (k) => { const b = button(k); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); };
+            const frame = (ms) => { const m = map0(); if (m && view) m.fitBounds(view, { padding: 12, duration: ms, essential: true }); };
             const box = fq("#compare-row .box");
             scrollFrameTo(box, "start");
             spot(box, { frame: true, pad: 8 });
-            const first = button(kinds[0]);
-            if (first && first.getAttribute("aria-pressed") !== "true") { first.click(); await wait(800); }
-            if (!live(tok) || typeof w.setSplit !== "function") return;
+            if (typeof w.setSplit !== "function") return;
+            if (ortho) {
+              // The whole image box first, then in to the site.
+              choose("orthophoto");
+              await wait(LEAD);
+              if (!live(tok)) return;
+              frame(2600);
+              await wait(ORTHO);
+              if (!live(tok)) return;
+            }
+            // A calm look at what every free pass compares: the line sweeps across the site and back.
+            choose(kinds[0]);
+            frame(0);
             w.setSplit(0.78);
-            await wait(800);
-            // A calm look: zoom in on the finding, then sweep the line across it and back.
-            const m = map0();
-            if (m) m.easeTo({ zoom: m.getZoom() + 1, center: focus || m.getCenter(), duration: 2200, essential: true });
-            await wait(2400);
-            if (!(await sweep(w, 0.78, 0.18, 4600, tok))) return;
-            await wait(700);
-            if (!(await sweep(w, 0.18, 0.5, 1800, tok))) return;
+            if (ortho) {
+              say(y0 && y1
+                ? `What every free pass compares: Sentinel-2, summer ${N(y0)} against summer ${N(y1)}, 10 m a pixel. The line moves slowly across the site.`
+                : `What every free pass compares, before and after on the same ground.`, tok);
+            }
             await wait(900);
+            if (!(await sweep(w, 0.78, 0.18, 4200, tok))) return;
+            await wait(600);
+            if (!(await sweep(w, 0.18, 0.5, 1600, tok))) return;
+            await wait(700);
             if (!live(tok)) return;
             if (others.length) {
               say(`The same place processed ${N(plural(kinds.length, "way", "ways"))}: ${esc(list)}.`, tok);
               for (const k of others) {
-                const b = button(k);
-                if (b) b.click();
-                await wait(1300);
+                choose(k);
+                frame(0);
+                await wait(OTHER);
                 if (!live(tok)) return;
               }
             }
             if (ortho) {
-              say(`MML's aerial photo, half a metre a pixel: what is actually there. © Maanmittauslaitos`, tok);
-              button("orthophoto").click();
-              await wait(1100);
-              const mo = map0();
-              if (mo) mo.easeTo({ zoom: mo.getZoom() + 1.5, center: focus || mo.getCenter(), duration: 2800, essential: true });
-              await wait(4500);
-              if (!live(tok)) return;
+              choose("orthophoto");
+              frame(0);
+              say(`Free data found it on its own; the aerial photo shows what is there. © Maanmittauslaitos`, tok);
             }
-            say(`Back to the free satellite image: this is what every pass compares.`, tok);
-            if (first) first.click();
-            await wait(900);
-            if (live(tok)) w.setSplit(0.5);
           },
           leave() {
             const first = fq("#kinds button");
@@ -407,21 +579,54 @@
           } });
       }
 
+      // Every free measurement on the span, side by side: the event page's own verdict for each (raised the event,
+      // also sees a change, sees no change), read from the page the viewer sees.
+      if (d && (d.sources || []).length) {
+        const missions = [...new Set(d.sources.map((x) => String(x.source))
+          .map((s) => (s.startsWith("sentinel-1") ? "Sentinel-1" : s.startsWith("sentinel-2") ? "Sentinel-2" : null)).filter(Boolean))];
+        const from = missions.length ? ` from ${missions.join(" and ")}` : "";
+        out.push({ title: "Every free source on the span", ms: 8500,
+          caption: `Every free measurement on this span${from}, side by side, each with its data age.`,
+          async enter(tok) {
+            if (!(await show("event", tok, t.event_id))) return;
+            const list = fq("#sources");
+            scrollFrameTo(list);
+            spot(list, { frame: true, pad: 10 });
+            const items = [...fdoc().querySelectorAll("#sources li")];
+            const raised = items.filter((li) => /raised the event/.test(li.textContent)).length;
+            const also = items.filter((li) => li.querySelector(".agree")).length - raised;
+            const quiet = items.filter((li) => li.querySelector(".quiet")).length;
+            if (raised + also + quiet) {
+              say(`${N(items.length)} free measurements on this span${from}: ${N(raised, "red")} raised it, `
+                + `${N(also)} more ${also === 1 ? "sees" : "see"} a change and ${N(quiet)} ${quiet === 1 ? "sees" : "see"} none. Each says its data age.`, tok);
+            }
+          } });
+      }
+
       if (d) {
         const nearby = (d.explainers || []).filter((x) => x.role !== "explains");
-        const counts = {};
-        for (const x of nearby) counts[x.kind] = (counts[x.kind] || 0) + 1;
-        const listed = Object.entries(counts).map(([k, n]) => `${n} ${register(k, n)}`);
         const permit = nearby.some((x) => (x.kind === "building_permit" || x.kind === "soil_extraction")
           && (!x.valid_to || new Date(x.valid_to) >= Date.now()));
         const rejected = (d.event.explanation_rejected || []).length;
-        const caption = !nearby.length
+        // Every register in the stack, each with what of it touches the span: "no field parcel", "2 building permits
+        // (ended 1995)". Without the registers route, only the kinds found near the span.
+        const known = D.registers ? new Set(D.registers.features.map((f) => f.properties.kind)) : new Set(nearby.map((x) => x.kind));
+        const kinds = [...REGISTERS.map((r) => r.kind).filter((k) => known.has(k)), ...[...known].filter((k) => !REG[k])];
+        const said = kinds.map((k) => {
+          const xs = nearby.filter((x) => x.kind === k);
+          if (!xs.length) return `no ${register(k)}`;
+          const ended = xs.every((x) => x.valid_to && new Date(x.valid_to) < Date.now());
+          const last = ended ? Math.max(...xs.map((x) => new Date(x.valid_to).getFullYear())) : null;
+          return `${N(xs.length)} ${register(k, xs.length)}${ended ? ` (ended ${N(last)})` : ""}`;
+        });
+        const listing = said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said[0] || "";
+        const caption = !kinds.length
           ? `No forest-use declaration, field parcel or permit covers it. That is why a person sees it.`
           : rejected
-            ? `${N(listed.join(", "))} checked near the span, and the claim does not fit the change: ${esc(t.reason.replace(/^Not explained: /, ""))}.`
+            ? `Checked against every register: ${listing} touch the span, and the claim does not fit the change: ${esc(t.reason.replace(/^Not explained: /, ""))}.`
             : permit
-              ? `${N(listed.join(", "))} checked near the span. A permit says the work is lawful, not that the operator agreed to it in its own right-of-way, so it never explains what is inside.`
-              : `${N(listed.join(", "))} checked near the span; none covers what is there now. So a person looks.`;
+              ? `Checked against every register: ${listing} touch the span. A permit says the work is lawful, not that the operator agreed to it in its own right-of-way, so it never explains what is inside.`
+              : `Checked against every register: ${listing} touch the span. Nothing covers the change, so a person looks.`;
         out.push({ title: "Why no register explains it", ms: 9000, caption,
           async enter(tok) {
             if (!(await show("event", tok, t.event_id))) return;
@@ -571,7 +776,9 @@
     if (d) d.querySelectorAll(".ad-pick").forEach((x) => x.classList.remove("ad-pick"));
     if (S.popup) { S.popup.remove(); S.popup = null; }
     const m = map();
-    if (m && m.getSource("ad-focus")) m.getSource("ad-focus").setData({ type: "FeatureCollection", features: [] });
+    if (m && m.getSource("ad-focus")) m.getSource("ad-focus").setData(EMPTY);
+    if (m && m.getSource("ad-detail")) m.getSource("ad-detail").setData(EMPTY);
+    registersShow(false);
     S.target = null;
   }
 
@@ -626,7 +833,7 @@
     const el = document.createElement("div");
     el.className = "ad-welcome";
     el.setAttribute("role", "status");
-    el.innerHTML = `<b>GridGuard, live</b> on Fingrid's two 110 kV lines. The 90-second tour plays by itself;
+    el.innerHTML = `<b>GridGuard, live</b> on Fingrid's two 110 kV lines. The two-minute tour plays by itself;
       <span>click anywhere to explore on your own, or press <kbd>▶ Play demo</kbd> to watch it again.</span>`;
     document.body.appendChild(el);
     return el;
@@ -638,7 +845,7 @@
     btn.classList.add("ad-hint");
     const tip = document.createElement("div");
     tip.className = "ad-tip";
-    tip.textContent = "Watch the 90-second tour again";
+    tip.textContent = "Watch the two-minute tour again";
     document.body.appendChild(tip);
     const r = btn.getBoundingClientRect();
     tip.style.left = `${Math.max(8, r.left + r.width / 2 - 120)}px`;
@@ -692,6 +899,7 @@
     }
     btn.removeAttribute("aria-busy");
     btn.innerHTML = label;
+    if (D.registers) map().getSource("ad-registers").setData(D.registers);
     const header = document.querySelector("header");
     document.documentElement.style.setProperty("--ad-top", `${header ? header.offsetHeight : 64}px`);
     const frame = document.createElement("iframe");

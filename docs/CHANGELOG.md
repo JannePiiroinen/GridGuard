@@ -252,6 +252,18 @@ and each session writes only under its own.
   DNS kept a "not found" for the new name for up to 30 minutes because it had been looked up before the route existed
   (LESSONS). Handoff to the next session in Atlas (CASSINI-2026-MSG-KETJUNVAIHTO-PETRI-LA).
 
+- About 16:30, the autodemo shows its sources (Petri watched it: the open registers were skipped over, and the image
+  step read as an empty field). `GET /explainers` (`bbox`, `kind`) returns every register entry the engine checks
+  a change against as GeoJSON, each geometry simplified to 2 m for the map only (1,221 entries on the demo lines:
+  755 building permits, 359 field parcels, 96 forest-use declarations, 11 soil-extraction permits; about 500 kB).
+  The autodemo now has 12 steps, about two minutes: a new step draws every register on the map and lights each in
+  turn with its count and publisher, zoomed to where most kinds of register meet the line; the explained example
+  draws the declaration and the change inside it with the declaration's id and validity; the finding's image step
+  opens on MML's aerial photo framed 110 m around the change, so the site beside and under the line is in view on
+  any screen, before the Sentinel-2 sweep; a new step shows every free measurement on the span (on S-HN-068: 9, 1
+  raised it, 1 more sees a change, 7 see none); and "why no register explains it" names every register with what of
+  it touches the span. Checked on the local stack (#65 plus this branch): all 12 steps and their captions.
+
 ### Janne
 
 - The crisis moment, rehearsed for real on Janne's machine (decision T31, backlog J-2 done): Wi-Fi off, the header

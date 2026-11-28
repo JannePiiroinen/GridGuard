@@ -385,8 +385,7 @@
         if (touch) {
           hoverPopup.remove();
           if (focusPopup) focusPopup.remove();
-          focusPopup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" })
-            .setLngLat(e.lngLat).setHTML(spanPopup(hit.properties)).addTo(map);
+          focusPopup = cardPopup(map, e.lngLat, hit.properties);
         } else if (id != null && id !== "null") location.href = `event.html?id=${encodeURIComponent(id)}`;
       });
     }
@@ -406,8 +405,23 @@
       map.fitBounds(b, { padding: phone ? { top: 40, left: 40, right: 40, bottom: (legend ? legend.offsetHeight : 0) + 40 } : 160,
                          maxZoom: 14, duration: 600 });
       if (focusPopup) focusPopup.remove();
-      focusPopup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" })
-        .setLngLat(b.getCenter()).setHTML(spanPopup(f.properties)).addTo(map);
+      focusPopup = cardPopup(map, b.getCenter(), f.properties);
+    }
+
+    // The span's card on the map: anywhere on it opens the reasoning (not only its link), except the close button.
+    function cardPopup(map, lngLat, props) {
+      const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" })
+        .setLngLat(lngLat).setHTML(spanPopup(props)).addTo(map);
+      const id = props.event_id;
+      if (id != null && id !== "null") {
+        const el = popup.getElement().querySelector(".maplibregl-popup-content");
+        el.style.cursor = "pointer";
+        el.addEventListener("click", (ev) => {
+          if (ev.target.closest(".maplibregl-popup-close-button")) return;
+          location.href = `event.html?id=${encodeURIComponent(id)}`;
+        });
+      }
+      return popup;
     }
 
     // ---- The log: recompute every link on demand (the crisis moment shows it on stage) ----

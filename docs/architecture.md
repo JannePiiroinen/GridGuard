@@ -321,8 +321,10 @@ at any moment and go on with the mouse.
       findings for a person) and the attributions; the caption says "Your turn".
 - **The short tour** (`?tour=short`, 28.11. evening): the pitch's video must fit two minutes (a one-minute intro and
   the video in the three-minute pitch). The same steps faster, without steps 5 and 6 (the queue card and the
-  finding's title: step 7 names the span), the other image kinds and the way back to the aerial photo in step 7, and
-  step 13; the registers say who publishes each but not what it explains. About 110 seconds. The hosted demo plays
+  finding's title: step 7 names the span), the other image kinds in step 7, and step 13; the registers say who
+  publishes each but not what it explains. About 118 seconds. A frame step spots its target at once and holds the
+  caption bar where it is while the frame scrolls (`scrollThenSpot`, `S.holdBar`), and no step resets the image view
+  when it is left: both made the bar jump or the image flash blank between steps. The hosted demo plays
   the long tour; `node scripts/record-autodemo.mjs --url "http://localhost:8080/?tour=short"` records the short one.
 - The event's page opens in a frame above the morning list (`web/autodemo.js`), so the walk never reloads the page;
   `?autodemo=1` in the address starts it on load. `node scripts/record-autodemo.mjs` records one run as a 1920 x

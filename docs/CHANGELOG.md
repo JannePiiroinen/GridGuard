@@ -291,6 +291,11 @@ and each session writes only under its own.
   intro, so the video must stay under two minutes, while the hosted demo keeps the long tour (164 s). Every step
   keeps its place and its data; the timings shorten, and the queue card, the finding's title, the cycle through
   the other image kinds and the way back to the aerial photo are left out of the short one.
+- About 17:35, the jerk at 0:54 of the pitch video: leaving the image step clicked the image back to true colour (a
+  new map, blank while loading), and the caption bar flipped to the top and back while the frame smooth-scrolled to
+  the measurements, because it takes the edge the target leaves free. Now no step resets the view when it is left,
+  and a frame step spots its target at once with the bar held for the scroll. The short tour shows MML's aerial photo
+  again for 3.6 s after the experimental view. Recorded: 118 s, the transition smooth.
 
 ### Janne
 

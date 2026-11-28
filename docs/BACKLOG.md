@@ -47,4 +47,3 @@ run) and P-6 (decision T51: Galileo OSNMA is on the roadmap).
 
 | Code | Task | Why / notes |
 |---|---|---|
-| J-2 | The crisis moment's control room: `GET /log/verify` with a verify button that shows the chain checked on stage, the Kinéis alert's state from `outbound`, and a rehearsed isolated run (network cable out: morning list, reasoning and phone keep working). | Decision T31, after Saturday's 13:00 gate. `GET /health` already gives `mode`, `alert` and `ledger_head`. |

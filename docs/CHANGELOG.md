@@ -287,6 +287,11 @@ and each session writes only under its own.
   Checked: API tests 56 passed, engine tests for the two new modules passed, db tests passed with 008; a headless
   recording of the whole run (166 s) before the last fix of the image step's list.
 
+- About 17:20, the short tour for the pitch's video (`?tour=short`): the pitch is three minutes with a one-minute
+  intro, so the video must stay under two minutes, while the hosted demo keeps the long tour (164 s). Every step
+  keeps its place and its data; the timings shorten, and the queue card, the finding's title, the cycle through
+  the other image kinds and the way back to the aerial photo are left out of the short one.
+
 ### Janne
 
 - Phone fixes from Janne's test of the hosted demo: the map takes two fingers on a phone (MapLibre's cooperative

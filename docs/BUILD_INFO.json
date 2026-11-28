@@ -12,17 +12,17 @@
   },
   "next_session": {
     "petri": {
-      "id": "sun-numbers",
-      "name": "Sunday morning: the pitch's numbers by 10:00, then the freeze at 12:00",
+      "id": "sun-freeze",
+      "name": "Sunday: keep main demo-safe, the freeze at 12:00, the submission at 14:00",
       "read_first": [
         "CLAUDE.md",
-        "docs/DECISIONS.md T46-T55",
+        "docs/DECISIONS.md T46-T59",
         "docs/BACKLOG.md (Petri)",
-        "docs/LESSONS.md (the two of 28.11. afternoon)",
-        "Atlas: CASSINI-2026-MSG-KETJUNVAIHTO-PETRI-LA, then the thread since 28.11. 13:40 UTC and the code channel"
+        "docs/CHANGELOG.md 28.11. (Petri)",
+        "Atlas: CASSINI-2026-TILANNE-PETRI, then the thread since 28.11. 19:30 UTC and the code channel"
       ],
-      "scope": "1) P-20, the pitch's numbers, each from a measured run with how it was measured: the explanation rate as two numbers (GET /stats/explained), the detection share against confirmed harvests as a range with its sample size, and false alarms per 100 km said for the period they were measured over (a year; never converted to a month). 2) P-19 (T52) if it fits before the freeze: the Copernicus archive images per finding as a list. 3) After any change that shows: dump, push, and record the video again (commands in the handoff). 4) Timo's two notes in the thread: ESA's SEN2SR super-resolution of Sentinel-2 (a candidate image view, roadmap unless it is quick) and MML's laser scanning with Fingrid's areas for the roadmap line. 5) Fingrid's answers into the thread and the findings.",
-      "gate": "Sun 10:00 the numbers to the pitch side with how they were measured; Sun 12:00 code freeze; Sun 14:00 submission (Petri submits; the texts in docs/submission/texts.md; the commit tagged submission)."
+      "scope": "1) The baseline is the tag baseline-2026-11-28 (#77) with the pitch video v74; the pitch's numbers are measured (P-20, README 'What was measured'). Say on the code channel before any change that shows in the video or the hosted demo. 2) Fingrid's answers (the gravel pit and the scrapyard permission, the clearing list) into the thread and, if they change a finding, into the data with a new dump and push. 3) P-19 (T52) only if it fits before the freeze. 4) Timo's note on MML's laser scanning: a roadmap line in the README if the team wants it. 5) The submission texts in docs/submission/texts.md exactly as submitted, the repository's visibility (T1) decided before 14:00, the submitted commit tagged submission. Pitch material (slides, images, video) stays in Atlas, never in this repository.",
+      "gate": "Sun 12:00 code freeze; Sun 14:00 submission (Petri submits); 14:45 the pitches."
     },
     "janne": {
       "id": "sun-freeze",

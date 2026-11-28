@@ -37,6 +37,32 @@
     .chip-btn:hover, .chip-btn:focus-visible { border-color: var(--text); outline: none; }
     .chip-btn.ok { background: #e6f4ec; border-color: #9fd3b4; color: #1d6b40; }
     .chip-btn.bad { background: #fdecee; border-color: var(--unexplained); color: var(--unexplained); }
+    .seg { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+    .seg button { flex: 1; min-height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+      color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-transform: capitalize; }
+    .seg button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: #ffffff; }
+    .preview .empty { margin-top: 6px; }
+    .card.over { opacity: 0.55; }
+    .cut { font-size: 12px; font-weight: 600; color: var(--unexplained); border-top: 2px dashed var(--unexplained);
+      padding-top: 4px; }
+    dialog#level-dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 0; max-width: 560px; width: calc(100% - 32px);
+      color: var(--text); background: var(--panel); }
+    dialog#level-dialog::backdrop { background: rgba(14, 21, 27, 0.35); }
+    .level-form { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+    .level-form h2 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
+    .level-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    .level-form input { min-height: 40px; border-radius: 8px; border: 1px solid var(--line); padding: 0 10px; font: inherit; color: var(--text); }
+    .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .levels label { border: 1px solid var(--line); border-radius: 8px; padding: 10px; cursor: pointer; color: var(--text); font-size: 13px; gap: 2px; }
+    .levels label:has(input:checked) { border: 2px solid var(--unexplained); background: #fdecee; }
+    .levels input { accent-color: var(--unexplained); }
+    .levels .lv { font-weight: 700; text-transform: capitalize; }
+    .small { font-size: 12px; margin: 0; }
+    .form-error { color: var(--bad); font-size: 13px; margin: 0; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .btn-plain, .btn-strong { min-height: 40px; padding: 0 16px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+    .btn-plain { border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+    .btn-strong { border: none; background: var(--unexplained); color: #ffffff; }
     .pill.decided { background: #e6f4ec; border-color: #9fd3b4; color: #1d6b40; font-weight: 600; }
     .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
@@ -72,7 +98,7 @@
     <div class="muted" id="line-summary">Loading the line…</div>
     <div class="spacer"></div>
     <span class="chip" title="Hours since the newest observation ended">Data age <b class="mono" id="data-age">–</b></span>
-    <span class="chip" id="readiness" title="Set by a person, never inferred">Readiness <b id="readiness-level">–</b></span>
+    <button class="chip chip-btn" id="readiness" type="button" aria-haspopup="dialog" title="Set by a person, never inferred">Readiness <b id="readiness-level">–</b></button>
     <span class="chip" id="pending" hidden title="Field tasks sent out and still waiting for a report">Waiting for the field <b class="num" id="pending-n">0</b></span>
     <span class="chip" id="alert" hidden title="The out-of-band alert through satellite IoT">Alert <b id="alert-state">–</b></span>
     <button class="chip chip-btn" id="ledger" hidden type="button" title="Recompute every link of the tamper-evident log now">Log <b class="mono" id="ledger-head">–</b> <span id="ledger-verdict">Verify</span></button>
@@ -87,6 +113,11 @@
       <section>
         <h2>This pass</h2>
         <div class="funnel" id="funnel"></div>
+      </section>
+      <section class="preview">
+        <div class="section-head"><h2>Preview the queues at</h2></div>
+        <div class="seg" id="preview" role="group" aria-label="Readiness level to preview"></div>
+        <p class="empty" id="preview-note"></p>
       </section>
       <section>
         <div class="section-head"><h2>Hybrid queue</h2><span class="muted" id="hybrid-count"></span></div>
@@ -110,6 +141,22 @@
       </div>
     </main>
   </div>
+
+  <dialog id="level-dialog" aria-labelledby="level-title">
+    <form method="dialog" class="level-form" id="level-form">
+      <h2 id="level-title">Readiness level</h2>
+      <p class="muted" id="level-current"></p>
+      <div class="levels" id="levels" role="radiogroup" aria-label="Level"></div>
+      <label>Set by<input id="level-by" maxlength="80" autocomplete="name" required placeholder="Your name"></label>
+      <label>Why<input id="level-why" maxlength="2000" required placeholder="For example: storm warning for the line's area"></label>
+      <p class="form-error" id="level-error" hidden></p>
+      <p class="muted small">A person sets the level; GridGuard never infers it. The change is chained in the log, and the engine re-scores the events under it on its next run.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn-plain" id="level-cancel">Cancel</button>
+        <button type="submit" class="btn-strong" id="level-save">Set level</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="config.js"></script>
   <script src="vendor/maplibre-gl.js"></script>
@@ -220,8 +267,10 @@
         box.innerHTML = `<p class="empty">Nothing in this queue.</p>`;
         return;
       }
+      const cutAt = items.findIndex((e) => e.within_capacity === false);
       box.innerHTML = items.map((e, i) => `
-        <button class="card" type="button" data-span="${esc(e.span_id)}" aria-pressed="false">
+        ${i === cutAt ? `<div class="cut">Over the ${esc(e.preview_level)} level's weekly capacity (${esc(e.capacity)})</div>` : ""}
+        <button class="card${e.within_capacity === false ? " over" : ""}" type="button" data-span="${esc(e.span_id)}" aria-pressed="false">
           <span class="card-head">
             <span class="tag">${name === "hybrid" ? "H" : "M"}${i + 1}</span>
             <b class="mono">${esc(e.span_id)}</b>
@@ -372,6 +421,50 @@
       }
     }
 
+    // ---- Readiness: a person sets the level; the queues can be previewed at another level ----
+    const LEVEL_TEXT = { normal: "Normal conditions", disturbance: "Disturbance", exceptional: "Exceptional conditions" };
+    const eur = (v) => (v == null ? "–" : `${Math.round(v).toLocaleString("en-GB")} €`);
+
+    function wireReadiness(readiness, pick) {
+      const levels = readiness.levels || [];
+      const preview = async (level) => {
+        $("preview").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.level === level)));
+        const [h, m] = await Promise.all([api(`/queue/hybrid?level=${level}`), api(`/queue/maintenance?level=${level}`)]);
+        renderQueue("hybrid", h, pick);
+        renderQueue("maintenance", m, pick);
+        const p = levels.find((l) => l.level === level) || {};
+        $("preview-note").textContent = level === readiness.level
+          ? `The level in force. Weekly capacity: hybrid ${p.capacity_hybrid ?? "–"}, maintenance ${p.capacity_maintenance ?? "–"}.`
+          : `Preview only, nothing changes. At ${LEVEL_TEXT[level].toLowerCase()} the hybrid queue takes ${p.capacity_hybrid ?? "–"} a week, a miss is priced at ${eur(p.miss_eur)} and an explainer next to a critical span counts ${p.explainer_trust ?? "–"}. The engine re-scores under a level only once a person sets it.`;
+      };
+      $("preview").innerHTML = levels.map((l) => `<button type="button" data-level="${l.level}" aria-pressed="false">${esc(l.level)}</button>`).join("");
+      $("preview").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => preview(b.dataset.level)));
+      preview(readiness.level);
+
+      $("level-current").textContent = readiness.set_by
+        ? `Now: ${LEVEL_TEXT[readiness.level]}, set by ${readiness.set_by} at ${new Date(readiness.set_at).toLocaleString("en-GB")}. Why: ${readiness.reason}`
+        : "Now: normal conditions. No one has set a level yet.";
+      $("levels").innerHTML = levels.map((l) => `
+        <label><span><input type="radio" name="level" value="${l.level}" ${l.level === readiness.level ? "checked" : ""}> <span class="lv">${esc(LEVEL_TEXT[l.level])}</span></span>
+          <span class="muted">Price of a miss ${eur(l.miss_eur)}</span>
+          <span class="muted">Trust in explainers ${l.explainer_trust ?? "–"}</span>
+          <span class="muted">Hybrid queue ${l.capacity_hybrid ?? "–"} / week</span></label>`).join("");
+      try { $("level-by").value = localStorage.getItem("gg.planner") || ""; } catch {}
+      $("readiness").onclick = () => { $("level-error").hidden = true; $("level-dialog").showModal(); };
+      $("level-cancel").onclick = () => $("level-dialog").close();
+      $("level-form").onsubmit = async (ev) => {
+        ev.preventDefault();
+        const level = (document.querySelector("input[name=level]:checked") || {}).value;
+        const by = $("level-by").value.trim(), why = $("level-why").value.trim();
+        if (!by || !why) { $("level-error").textContent = "Name and reason are both required: the level is logged with who set it and why."; $("level-error").hidden = false; return; }
+        try { localStorage.setItem("gg.planner", by); } catch {}
+        const res = await fetch(`${API_URL}/readiness`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ level, set_by: by, reason: why }), signal: AbortSignal.timeout(8000) }).catch(() => null);
+        if (!res || !res.ok) { $("level-error").textContent = "Not saved: no connection to the service."; $("level-error").hidden = false; return; }
+        location.reload();
+      };
+    }
+
     // ---- Start ----
     checkHealth();
     setInterval(checkHealth, 10000);
@@ -390,6 +483,7 @@
         const pick = (spanId, card) => focusSpan(map, data.spans, spanId, card);
         renderQueue("hybrid", data.hybrid, pick);
         renderQueue("maintenance", data.maintenance, pick);
+        wireReadiness(data.readiness, pick);
         map.on("load", () => { if (data.spans.features.length) addSpanLayers(map, data.spans); });
       });
   </script>

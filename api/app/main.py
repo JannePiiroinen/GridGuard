@@ -186,25 +186,48 @@ QUEUE_ORDER = {
 }
 
 
-def queue_list(name: str) -> list[dict]:
+LEVELS = ("normal", "disturbance", "exceptional")
+
+
+def current_level() -> str:
+    rows = query("SELECT level FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1")
+    return rows[0]["level"] if rows else "normal"
+
+
+def queue_list(name: str, level: str | None = None) -> list[dict]:
+    """The queue in the engine's order. Each item says whether it fits the queue's weekly capacity at
+    `level` (the current level when none is given): the ?level= preview. The engine re-scores the events
+    under a new level on its next run; the preview does not imitate that, it shows the capacity cut."""
+    if level is not None and level not in LEVELS:
+        raise HTTPException(status_code=400, detail=f"level must be one of {', '.join(LEVELS)}")
+    level = level or current_level()
     # A finding a person dismissed ("nothing there") leaves the queue; it stays in /events and the log.
     rows = query(
         EVENT_SQL + f" WHERE e.queue = %(queue)s AND la.action IS DISTINCT FROM 'dismiss' ORDER BY {QUEUE_ORDER[name]}",
         {"queue": name},
     )
-    return [event_json(r) for r in rows]
+    cap_rows = query(f"SELECT capacity_{name} AS capacity FROM cost_params WHERE level = %(level)s", {"level": level})
+    capacity = cap_rows[0]["capacity"] if cap_rows else None
+    out = []
+    for i, r in enumerate(rows):
+        item = event_json(r)
+        item["preview_level"] = level
+        item["capacity"] = capacity
+        item["within_capacity"] = None if capacity is None else i < capacity
+        out.append(item)
+    return out
 
 
 @app.get("/queue/maintenance")
-def queue_maintenance() -> list[dict]:
+def queue_maintenance(level: str | None = Query(None, description="preview at normal, disturbance or exceptional")) -> list[dict]:
     """The maintenance queue in order, each with its reason, data age, recommended action and price."""
-    return queue_list("maintenance")
+    return queue_list("maintenance", level)
 
 
 @app.get("/queue/hybrid")
-def queue_hybrid() -> list[dict]:
+def queue_hybrid(level: str | None = Query(None, description="preview at normal, disturbance or exceptional")) -> list[dict]:
     """The hybrid queue in order, each with its reason, data age, recommended action and price."""
-    return queue_list("hybrid")
+    return queue_list("hybrid", level)
 
 
 def geojson(column: str) -> str:
@@ -609,13 +632,53 @@ def log_verify() -> dict:
     }
 
 
+LEVEL_PARAMS_SQL = """
+    SELECT level, miss_eur, explainer_trust, capacity_maintenance, capacity_hybrid,
+           visit_dedicated_eur, visit_piggyback_eur, image_eur
+    FROM cost_params
+"""
+
+
 @app.get("/readiness")
 def readiness() -> dict:
-    """The current readiness level, who set it, when and why; normal when no one has set one."""
+    """The current readiness level, who set it, when and why (normal when no one has set one), and what
+    each level means for the decision: the engine's parameters per level from cost_params."""
     rows = query("SELECT level, set_by, set_at, reason FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1")
-    if not rows:
-        return {"level": "normal", "set_by": None, "set_at": None, "reason": None}
-    return {key: json_value(value) for key, value in rows[0].items()}
+    out = ({key: json_value(value) for key, value in rows[0].items()} if rows
+           else {"level": "normal", "set_by": None, "set_at": None, "reason": None})
+    params = {r["level"]: {k: json_value(v) for k, v in r.items() if k != "level"} for r in query(LEVEL_PARAMS_SQL)}
+    out["levels"] = [{"level": lv, **params.get(lv, {})} for lv in LEVELS]
+    return out
+
+
+class ReadinessIn(BaseModel):
+    level: Literal["normal", "disturbance", "exceptional"]
+    set_by: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    reason: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+
+
+@app.post("/readiness", status_code=201)
+def set_readiness(body: ReadinessIn) -> dict:
+    """A person sets the readiness level, always with a reason (decision T12: never inferred). The change
+    is chained in the ledger; the engine takes the new level on its next run."""
+    try:
+        with connect() as conn:
+            with conn.transaction():
+                row = conn.execute(
+                    """
+                    INSERT INTO readiness (level, set_by, reason) VALUES (%(level)s, %(by)s, %(reason)s)
+                    RETURNING readiness_id, level, set_by, set_at, reason
+                    """,
+                    {"level": body.level, "by": body.set_by.strip(), "reason": body.reason.strip()},
+                ).fetchone()
+                seq = conn.execute(
+                    "SELECT seq FROM ledger WHERE kind = 'readiness' AND ref_id = %(r)s",
+                    {"r": str(row["readiness_id"])},
+                ).fetchone()
+    except psycopg.OperationalError:
+        raise HTTPException(status_code=503, detail="database unavailable") from None
+    return {**{k: json_value(v) for k, v in row.items()}, "ledger_seq": seq["seq"] if seq else None,
+            "note": "The engine re-scores the events under this level on its next run."}
 
 
 # The box is isolated when it cannot open a connection to the outside. The probe's host comes from the

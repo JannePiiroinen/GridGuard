@@ -5,6 +5,21 @@ elsewhere. Only lessons whose price was actually paid in this entry. A lesson th
 permanent rule moves into `CLAUDE.md`; the rules carried over from the earlier hackathons are already
 there.
 
+## A name looked up before it existed stays missing for the resolver's negative time (28.11.2026)
+
+Before the hosted demo's route was added in Cloudflare, the session checked the new name with curl. The venue's resolver
+cached the "no such name" for the zone's negative time (30 minutes); once the route and its DNS record existed, Cloudflare's
+and Google's resolvers answered at once, but the venue's network and Petri's Chrome still could not open the page.
+**Rule:** never look up a public name before its record exists; check a new name against a public resolver
+(`dig @1.1.1.1`) and the service with `curl --resolve`, and tell the person how long a local "not found" can last.
+
+## A file's download name came from its title, and the title had no extension (28.11.2026)
+
+The autodemo video went to Atlas with a descriptive title; Atlas served the download under that title, cut short and
+without `.mp4`, and QuickTime would not open it although the file was a sound MP4. **Rule:** a file uploaded for people
+to open has a title that ends in its own extension (`GridGuard-autodemo-v61.mp4`); read the download's name
+(`Content-Disposition`) before announcing it.
+
 ## A rate said without the period it was measured over gets multiplied wrong (28.11.2026)
 
 The unexplained residuals went into the changelog, the status and the thread as "11.8 per 100 km a month",

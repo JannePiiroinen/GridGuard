@@ -243,6 +243,15 @@ and each session writes only under its own.
   over ssh (the alias from the person's own environment, never in git), loads the dump on first start and restores
   it every hour from cron. The database password is made on the server and never leaves it.
 
+- About 15:45, the hosted demo went live at https://gridguard.sunrisesoftware.app (decisions T53 to T55). Docker from
+  Ubuntu's packages on Petri's server (installed without restarting anything; every other service on it still ran
+  after), the stack in /opt/gridguard on 127.0.0.1:8390 (about 120 MB of memory), a published route on the server's
+  Cloudflare tunnel, and the hourly reset in cron. Checked through Cloudflare: the redirect to the autodemo, config.js
+  with the /api address, health on #62, the same six findings, the ledger's head. The autodemo video went to Atlas as
+  GridGuard-autodemo-v61.mp4; its first upload downloaded without an extension and would not open (LESSONS). The venue's
+  DNS kept a "not found" for the new name for up to 30 minutes because it had been looked up before the route existed
+  (LESSONS). Handoff to the next session in Atlas (CASSINI-2026-MSG-KETJUNVAIHTO-PETRI-LA).
+
 ### Janne
 
 - The Kinéis alert, simulated (decision T49): when the API's probe turns isolated it writes one 16-byte

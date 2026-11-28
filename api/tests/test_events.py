@@ -44,3 +44,12 @@ def test_price_of_the_recommended_action():
 def test_no_action_means_no_price():
     out = event_json(row(recommended_action=None, action_costs=None))
     assert (out["price_eur"], out["delay_h"]) == (None, None)
+
+
+from app.main import share  # noqa: E402
+
+
+def test_share_rounds_and_never_divides_by_zero():
+    assert share(1, 3) == 0.333
+    assert share(0, 0) is None
+    assert share(5, 5) == 1.0

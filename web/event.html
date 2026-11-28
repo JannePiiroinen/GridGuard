@@ -515,34 +515,44 @@
     function showKind(d, kind) {
       const before = d.images.find((i) => i.kind === kind && i.role === "before");
       const after = d.images.find((i) => i.kind === kind && i.role === "after");
-      if (!before || !after) return;
+      if (!before && !after) return;
+      // A kind with one image only (the change itself) is shown alone, without the line to drag.
+      const single = !before || !after;
+      const one = after || before;
+      for (const id of ["map-after", "divider", "handle", "label-after"]) $(id).hidden = single;
+      $("map-after").style.display = single ? "none" : "";
       if (compareMaps) compareMaps.forEach((m) => m.remove());
       const bounds = new maplibregl.LngLatBounds();
-      for (const c of after.corners) bounds.extend(c);
+      for (const c of one.corners) bounds.extend(c);
       const make = (container, img) => new maplibregl.Map({
         container, style: compareStyle(img), bounds, fitBoundsOptions: { padding: 10 },
         attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
       });
-      const mb = make("map-before", before), ma = make("map-after", after);
-      compareMaps = [mb, ma];
-      window.gridguardCompare = compareMaps;
-      // Keep the two cameras together, whichever one the person moves.
-      let syncing = false;
-      const follow = (from, to) => from.on("move", () => {
-        if (syncing) return;
-        syncing = true;
-        to.jumpTo({ center: from.getCenter(), zoom: from.getZoom(), bearing: from.getBearing(), pitch: from.getPitch() });
-        syncing = false;
-      });
-      follow(mb, ma); follow(ma, mb);
       const period = (i) => `${fmtMonth(i.taken_from)} to ${fmtMonth(i.taken_to)}`;
-      $("label-before").textContent = `Before · ${period(before)}`;
-      $("label-after").textContent = `After · ${period(after)}`;
-      $("compare-note").innerHTML = `${esc(KIND_NAME[kind] || kind)}, ${esc(after.width_px)} × ${esc(after.height_px)} pixels. `
+      if (single) {
+        compareMaps = [make("map-before", one)];
+        $("label-before").textContent = `${KIND_NAME[kind] || kind} · ${period(one)}`;
+      } else {
+        const mb = make("map-before", before), ma = make("map-after", after);
+        compareMaps = [mb, ma];
+        // Keep the two cameras together, whichever one the person moves.
+        let syncing = false;
+        const follow = (from, to) => from.on("move", () => {
+          if (syncing) return;
+          syncing = true;
+          to.jumpTo({ center: from.getCenter(), zoom: from.getZoom(), bearing: from.getBearing(), pitch: from.getPitch() });
+          syncing = false;
+        });
+        follow(mb, ma); follow(ma, mb);
+        $("label-before").textContent = `Before · ${period(before)}`;
+        $("label-after").textContent = `After · ${period(after)}`;
+      }
+      window.gridguardCompare = compareMaps;
+      $("compare-note").innerHTML = `${esc(KIND_NAME[kind] || kind)}, ${esc(one.width_px)} × ${esc(one.height_px)} pixels. `
         + `${showPixels ? "Each 10 m pixel shown as it is." : "Smoothed for viewing; \"Show pixels\" shows each 10 m pixel as it is."} `
-        + `The red dashed line is the observed change, white the span and its corridor. Source: <span class="mono">${esc(after.source)}</span>. `
-        + `${esc(after.attribution)}${sim(before.simulated || after.simulated)}`;
-      setSplit(lastSplit);
+        + `The red dashed line is the observed change, white the span and its corridor. Source: <span class="mono">${esc(one.source)}</span>. `
+        + `${esc(one.attribution)}${sim((before && before.simulated) || (after && after.simulated))}`;
+      if (single) $("map-before").style.clipPath = ""; else setSplit(lastSplit);
     }
 
     const fmtMonth = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "–");

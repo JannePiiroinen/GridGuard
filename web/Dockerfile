@@ -20,5 +20,5 @@ ADD --checksum=sha256:aac638f7503cebb084ec494cf00f75f7d8260d50c2f4e7820bccabba09
 RUN chmod 755 /usr/share/nginx/html/vendor /usr/share/nginx/html/vendor/fonts \
     && chmod 644 /usr/share/nginx/html/vendor/*.* /usr/share/nginx/html/vendor/fonts/*
 
-COPY index.html event.html field.html sw.js common.css /usr/share/nginx/html/
+COPY index.html event.html field.html cost.html sw.js common.css /usr/share/nginx/html/
 COPY --chmod=755 40-config.sh /docker-entrypoint.d/40-config.sh

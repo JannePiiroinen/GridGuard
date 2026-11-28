@@ -204,6 +204,17 @@ and each session writes only under its own.
 
 ### Janne
 
+- The cost calculator (J-4): `GET /cost` gives the cost per km and year of what reaches a person: findings
+  per 100 km a year (default 18, decision P8) times the cost of settling one by the imagery rule (an image
+  first when it costs less than q times a visit, then a crew for the rest; otherwise a crew), with prices
+  from the level's `cost_params`; the free screen costs nothing. `cost.html` (linked from the morning
+  list) lets a person change every input. At normal conditions: 117 EUR per km a year, 4,935 EUR for the
+  42 km of Fingrid's two lines, about 1.76 million EUR for 15,000 km; with a 300 EUR image, 89 EUR per km.
+  Every input is an estimate and marked so. Checked in headless Chrome; 41 API unit tests.
+- `ICEYE_MOCK_SPEEDUP` reaches the API through Compose (600 on Janne's stack: a check image goes from order
+  to delivery in about 3 minutes for a judge trying it). Janne's stack on Fingrid's lines with the MML key
+  and the engine's truststore: 5 for a person (S-HN-012, -068, -074, -103, S-NR-041), each with six image
+  kinds including MML's orthophoto, as on Petri's.
 - The readiness level (J-3): `POST /readiness` (who and why required, chained); `GET /readiness` gives each
   level's parameters from `cost_params`; the queues take `?level=` and say for each item whether it fits
   that level's weekly capacity (the preview shows the capacity cut; the engine re-scores under a level only

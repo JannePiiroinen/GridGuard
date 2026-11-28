@@ -741,6 +741,69 @@ def stats_explained() -> dict:
     }
 
 
+# ---- The cost (contract: GET /cost) -------------------------------------------------------------
+
+# The defaults say where they come from; every one is an estimate until the operator gives its own.
+COST_DEFAULTS = {
+    "findings_per_100km_year": 18.0,  # decision P8: cases left for a person in an ordinary year on the demo line
+    "image_settles_share": 0.7,       # q of the imagery rule (data/cost_params.json)
+    "grid_km": 15000.0,               # Fingrid's transmission grid, about 15,000 km (decision T36)
+}
+
+
+def cost_model(findings_per_100km_year: float, image_eur: float, visit_eur: float, q: float) -> dict:
+    """The cost of what reaches a person, per km and year. The free satellite screen costs nothing; each
+    finding is settled by the imagery rule of architecture.md with one finding per image (n = 1): order an
+    image first if i < q * k, then send a crew to the share the image does not settle; else send a crew."""
+    image_first = image_eur < q * visit_eur
+    per_finding = image_eur + (1 - q) * visit_eur if image_first else visit_eur
+    per_km_year = findings_per_100km_year / 100 * per_finding
+    return {"image_first": image_first, "per_finding_eur": round(per_finding, 2),
+            "per_km_year_eur": round(per_km_year, 2), "per_100km_year_eur": round(per_km_year * 100, 2)}
+
+
+@app.get("/cost")
+def cost(
+    level: str | None = Query(None, description="normal, disturbance or exceptional (the current level when none)"),
+    findings_per_100km_year: float = Query(COST_DEFAULTS["findings_per_100km_year"], ge=0, le=10000),
+    image_settles_share: float = Query(COST_DEFAULTS["image_settles_share"], ge=0, le=1),
+    image_eur: float | None = Query(None, ge=0),
+    visit_eur: float | None = Query(None, ge=0),
+    grid_km: float = Query(COST_DEFAULTS["grid_km"], gt=0),
+) -> dict:
+    """Cost per km per year with the given parameters; prices default to the level's row of cost_params."""
+    if level is not None and level not in LEVELS:
+        raise HTTPException(status_code=400, detail=f"level must be one of {', '.join(LEVELS)}")
+    level = level or current_level()
+    rows = query("SELECT image_eur, visit_dedicated_eur, km FROM cost_params WHERE level = %(l)s", {"l": level})
+    line_km = query("SELECT round((sum(ST_Length(geom)) / 1000)::numeric, 2) AS km FROM span")[0]["km"]
+    row = rows[0] if rows else {}
+    i = image_eur if image_eur is not None else json_value(row.get("image_eur"))
+    k = visit_eur if visit_eur is not None else json_value(row.get("visit_dedicated_eur"))
+    if i is None or k is None:
+        raise HTTPException(status_code=409, detail="no prices for this level yet: run the engine's gg-events, or give image_eur and visit_eur")
+    m = cost_model(findings_per_100km_year, float(i), float(k), image_settles_share)
+    line_km = float(line_km or 0)
+    return {
+        "level": level,
+        **m,
+        "line_km": line_km,
+        "line_year_eur": round(m["per_km_year_eur"] * line_km, 2),
+        "grid_km": grid_km,
+        "grid_year_eur": round(m["per_km_year_eur"] * grid_km, 2),
+        "inputs": {
+            "findings_per_100km_year": {"value": findings_per_100km_year, "source": "decision P8 (ordinary year, demo line), an estimate"},
+            "image_eur": {"value": float(i), "source": "given" if image_eur is not None else f"cost_params, {level}: an estimate"},
+            "visit_eur": {"value": float(k), "source": "given" if visit_eur is not None else f"cost_params, {level}: an estimate"},
+            "image_settles_share": {"value": image_settles_share, "source": "q of the imagery rule, an assumption"},
+            "free_screen_eur": {"value": 0, "source": "Sentinel-1 and Sentinel-2 are free"},
+        },
+        "how": ("What reaches a person per 100 km a year, times the cost of settling one: an image first when it costs "
+                "less than q times a visit, then a crew for the share it does not settle; otherwise a crew. The free "
+                "screen and the registers cost nothing here; software, staff and the operator's own work are not counted."),
+    }
+
+
 @app.get("/log/verify")
 def log_verify() -> dict:
     """The ledger's verification: every link recomputed in the database (ledger_verify). first_bad_seq is

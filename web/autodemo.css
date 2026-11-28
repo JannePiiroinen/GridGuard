@@ -1,0 +1,79 @@
+/* The autodemo (decision T47): the Play button, a spotlight on what each step shows, a caption bar, and the
+   event's page in a frame above the morning list so the walk never reloads the page. */
+
+.ad-play { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 16px 0 13px;
+  border: none; border-radius: 999px; background: var(--unexplained); color: #ffffff; font: 600 13px/1 var(--sans);
+  cursor: pointer; box-shadow: 0 1px 2px rgba(14, 21, 27, 0.18); }
+.ad-play:hover, .ad-play:focus-visible { background: #b30e18; outline: none; }
+.ad-play:focus-visible { box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px var(--unexplained); }
+.ad-play[aria-busy="true"] { opacity: 0.75; cursor: progress; }
+
+.ad-frame { position: fixed; left: 0; right: 0; bottom: 0; top: var(--ad-top, 64px); width: 100%;
+  height: calc(100vh - var(--ad-top, 64px)); border: 0; z-index: 900; background: var(--bg);
+  opacity: 0; visibility: hidden; transform: translateY(18px);
+  transition: opacity 0.45s ease, transform 0.45s ease, visibility 0s linear 0.45s; }
+.ad-frame.on { opacity: 1; visibility: visible; transform: none;
+  transition: opacity 0.45s ease, transform 0.45s ease, visibility 0s; }
+
+.ad-spot { position: fixed; z-index: 1000; pointer-events: none; border-radius: 12px; opacity: 0;
+  top: 50vh; left: 50vw; width: 0; height: 0;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px var(--unexplained), 0 0 0 200vmax rgba(14, 21, 27, 0.5);
+  transition: top 0.55s cubic-bezier(0.3, 0.7, 0.2, 1), left 0.55s cubic-bezier(0.3, 0.7, 0.2, 1),
+    width 0.55s cubic-bezier(0.3, 0.7, 0.2, 1), height 0.55s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.35s ease; }
+.ad-spot.on { opacity: 1; }
+.ad-spot.soft { box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px var(--unexplained), 0 0 0 200vmax rgba(14, 21, 27, 0.22); }
+
+.ad-bar { position: fixed; z-index: 1001; left: 50%; bottom: 22px; transform: translateX(-50%);
+  width: min(1000px, calc(100vw - 32px)); padding: 14px 18px 12px; border-radius: 16px;
+  background: #14212a; color: #ffffff; font-family: var(--sans);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.2); }
+.ad-progress { display: flex; gap: 4px; margin-bottom: 12px; }
+.ad-progress i { position: relative; flex: 1; height: 4px; border-radius: 2px; overflow: hidden;
+  background: rgba(255, 255, 255, 0.18); cursor: pointer; }
+.ad-progress i.done { background: #ffffff; }
+.ad-progress i b { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: #ffffff; }
+.ad-body { display: flex; align-items: center; gap: 18px; }
+.ad-text { flex: 1; min-width: 0; }
+.ad-kicker { margin-bottom: 4px; font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase;
+  color: #8fa6b1; }
+.ad-kicker b { color: #ff6b73; font-weight: 700; }
+.ad-cap { font-size: 22px; line-height: 1.4; font-weight: 600; letter-spacing: -0.1px; }
+.ad-cap .n { color: #ffffff; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+  text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-decoration-thickness: 2px;
+  text-underline-offset: 5px; }
+.ad-cap .n.red { color: #ff7c83; text-decoration-color: rgba(255, 124, 131, 0.45); }
+.ad-cap .n.teal { color: #5fdcd6; text-decoration-color: rgba(95, 220, 214, 0.45); }
+.ad-enter { animation: ad-in 0.45s ease both; }
+@keyframes ad-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.ad-ctrl { display: flex; flex-shrink: 0; gap: 8px; }
+.ad-ctrl button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 50%; background: transparent; color: #ffffff; cursor: pointer; }
+.ad-ctrl button:hover, .ad-ctrl button:focus-visible { border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.12); outline: none; }
+.ad-ctrl button.main { border-color: #ffffff; background: #ffffff; color: #14212a; }
+.ad-ctrl button:disabled { opacity: 0.35; cursor: default; }
+.ad-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: #8fa6b1; }
+.ad-keys kbd { margin-right: 4px; padding: 1px 5px; border: 1px solid rgba(255, 255, 255, 0.28); border-bottom-width: 2px;
+  border-radius: 4px; color: #dbe5ea; font: 600 11px/1.4 var(--sans); }
+.ad-error { color: #ff7c83; }
+
+/* The morning list's funnel rows light up one by one. */
+.funnel div { transition: box-shadow 0.3s ease, transform 0.3s ease; }
+.funnel div.ad-lit { box-shadow: 0 0 0 2px var(--unexplained); transform: translateX(6px); }
+
+/* A span picked on the map. */
+.ad-popup .maplibregl-popup-content { max-width: 300px; padding: 12px 14px; border: 2px solid var(--explained);
+  font-size: 14px; line-height: 1.45; box-shadow: 0 8px 24px rgba(14, 21, 27, 0.18); }
+.ad-popup.red .maplibregl-popup-content { border-color: var(--unexplained); }
+.ad-popup b { font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ad-spot, .ad-frame, .ad-frame.on, .funnel div { transition: none; }
+  .ad-enter { animation: none; }
+}
+@media (max-width: 760px) {
+  .ad-cap { font-size: 17px; }
+  .ad-body { flex-direction: column; align-items: stretch; }
+  .ad-ctrl { justify-content: center; }
+  .ad-keys { display: none; }
+}

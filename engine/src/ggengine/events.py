@@ -330,10 +330,7 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
         if s.seen and s.span_id not in scored:
             continue  # checked and nothing changed: no event
         visit_eur = s.visit_cost_eur if s.visit_cost_eur is not None else lv.visit_dedicated_eur
-        known_at = None
-        if s.next_free_pass_at is not None and s.next_free_pass_at > now:
-            known_at = s.next_free_pass_at + timedelta(hours=params.free_data_delay_h)
-        wait_h = round((known_at - now).total_seconds() / 3600, 1) if known_at else None
+        known_at, wait_h = free_look(s.next_free_pass_at, now, params)
         costs = {
             "wait_free": {"eur": 0.0, "delay_h": wait_h},
             **image_costs(lv, params),
@@ -365,6 +362,15 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
                          level, action, costs, known_at if waiting else None, wait_h if waiting else None,
                          named.exp_id if named else None, named.rejected if named else (), first, last, agreeing))
     return out
+
+
+def free_look(next_free_pass_at: datetime | None, now: datetime, params: "Params") -> tuple[datetime | None, float | None]:
+    """When the next free satellite look's result is known, and in how many hours (decision T40): the pass from
+    ESA's published plan plus the data's delay; (None, None) when no pass ahead is known."""
+    if next_free_pass_at is None or next_free_pass_at <= now:
+        return None, None
+    known_at = next_free_pass_at + timedelta(hours=params.free_data_delay_h)
+    return known_at, round((known_at - now).total_seconds() / 3600, 1)
 
 
 @dataclass(frozen=True)

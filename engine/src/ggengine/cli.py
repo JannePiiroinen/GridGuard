@@ -1383,10 +1383,13 @@ def events_main() -> None:
             if raised and value is not None and sid not in state_by_span:
                 p = rowstate.rarity(values, float(area if watch else value))
                 state_by_span[sid] = (obs_id, p, visit, (t0, t1, int(value)) if watch else None)
+    next_pass = {s.span_id: s.next_free_pass_at for s in spans}
     for sid, (obs_id, p, visit, watched) in sorted(state_by_span.items()):
         lv = params.levels[level]
         visit_eur = float(visit) if visit is not None else lv.visit_dedicated_eur
-        costs = {"wait_free": {"eur": 0.0, "delay_h": None}, **events.image_costs(lv, params),
+        # The next free look in hours on every finding (T40), though a visit is what tells what the metal is.
+        _, wait_h = events.free_look(next_pass.get(sid), now, params)
+        costs = {"wait_free": {"eur": 0.0, "delay_h": wait_h}, **events.image_costs(lv, params),
                  "visit": {"eur": visit_eur, "delay_h": params.visit_delay_h}}
         first, last, agreeing = watched if watched else (None, None, None)
         desired.append(events.Event(sid, obs_id, rowstate.LAYER, "unexplained", round(p, 6), round(math.log(1 / p), 4),

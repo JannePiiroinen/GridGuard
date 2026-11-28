@@ -147,6 +147,7 @@ def layers_main() -> None:
     sf.add_argument("--workers", type=int, default=4)
     sc_ = sub.add_parser("s2-scene", help="Sentinel-2 per clear scene against each pixel's own earlier summers, as observations")
     sc_.add_argument("--dry-run", action="store_true", help="measure and print, write nothing")
+    sc_.add_argument("--season", type=int, help="write this season's result instead of the newest (a replay)")
     pa = sub.add_parser("s1-pass", help="the per-pass radar: every pass compared, the evidence per span, as observations")
     pa.add_argument("--from-day", default="2022-09-01")
     pa.add_argument("--evaluate-from", default="2025-09-01", help="passes before it are each pixel's normal")
@@ -175,7 +176,7 @@ def layers_main() -> None:
         return
 
     if args.cmd == "s2-scene":
-        scene_main(url, zones, args.dry_run)
+        scene_main(url, zones, args.dry_run, args.season)
         return
 
     if args.cmd == "s2-scene-fetch":
@@ -397,7 +398,7 @@ def scene_days(polygon: str, year: int) -> list[str]:
     return of.parse_s2_catalogue(of.fetch_s2_catalogue(polygon, t0, t1, SCENE_RAW / "catalogue" / name))
 
 
-def scene_main(url: str, zones, dry_run: bool) -> None:
+def scene_main(url: str, zones, dry_run: bool, season: int | None = None) -> None:
     """gg-layers s2-scene: every clear Sentinel-2 observation of each season against the pixel's own earlier
     summers, measured per summer and written as observations for the newest one (T40, P-14)."""
     from datetime import date, datetime, timezone
@@ -488,6 +489,8 @@ def scene_main(url: str, zones, dry_run: bool) -> None:
     per_year, newest = {}, None
     for y in judged_years:
         res = judge(y)
+        if season is not None and y == season:
+            chosen_season = (y, res)
         per_year[y] = {
             part: {"spans_raised": sum(1 for (sid, p), r in res.items() if p == part and r.first_seen_idx is not None),
                    "changed_ha": round(sum(float(r.changed_px.sum()) for (sid, p), r in res.items() if p == part)
@@ -497,6 +500,10 @@ def scene_main(url: str, zones, dry_run: bool) -> None:
         for part in ("corridor", "beside"):
             per_year[y][part]["per_100_km_a_year"] = round(per_year[y][part]["spans_raised"] / km * 100, 1)
         newest = (y, res)
+    if season is not None:
+        if season not in judged_years:
+            raise SystemExit(f"season {season} has no normal; judged seasons: {judged_years}")
+        newest = chosen_season
 
     written = None
     if not dry_run and newest is not None:
@@ -1240,7 +1247,8 @@ def explainers_main() -> None:
             pcache = RAW / "explainers" / f"fieldparcel_{year}_{int(minx)}_{int(miny)}.json"
             parcels += explainers.field_parcels(sources.fetch_wfs(
                 sources.env("GG_RUOKAVIRASTO_WFS_URL"),
-                f"inspire:LandUse.ExistingLandUse.GSAAAgriculturalParcel.{year}", (minx, miny, maxx, maxy), "TUNNUS",
+                f"inspire:LandUse.ExistingLandUse.GSAAAgriculturalParcel.{year}", (minx, miny, maxx, maxy),
+                "PERUSLOHKOTUNNUS,LOHKONUMERO",
                 pcache))
         parcels = [e for e in parcels if slab.intersects(e.geom)]
 

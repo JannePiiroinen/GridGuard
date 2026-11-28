@@ -78,7 +78,10 @@ def field_parcels(features: list[dict]) -> list[Explainer]:
     out = []
     for f in features:
         p = f.get("properties") or {}
-        year, ident = p.get("VUOSI"), p.get("TUNNUS")
+        year = p.get("VUOSI")
+        # TUNNUS from 2023 on; the 2022 layer and older have only the parcel's base number and its number.
+        ident = p.get("TUNNUS") if p.get("TUNNUS") is not None else (
+            f"{p.get('PERUSLOHKOTUNNUS')}-{p.get('LOHKONUMERO')}" if p.get("PERUSLOHKOTUNNUS") else None)
         if not year or ident is None or not f.get("geometry"):
             continue
         geom = shape(f["geometry"])

@@ -252,6 +252,28 @@ and each session writes only under its own.
   and `radar_vh`, and the comparison needs a before and an after image, so the `change`, `false_colour` and
   `scene_true_colour` views do not show yet.
 
+- **The demo moved to Fingrid's two 110 kV lines** (decision T43, PR 44): Hikia-Nurmijarvi (103 spans, 28.4 km) and
+  Nurmijarvi-Ruotsinkyla, circuits I and L on one tower row (64 spans, 15.0 km), 167 spans, 42.2 km, with Fingrid's own
+  right-of-way as the corridor (74.9 and 64.6 ha within the spans' slabs). Fetched for them: 846 Sentinel-1 passes
+  since 1.9.2022 (783 requests, 1,061 PU), 613 Sentinel-2 season days 2019-2026 (232 requests, 132 PU), 96
+  forest-use declarations and 359 field parcels within 150 m (199 parcels touching a corridor). Measured:
+  - Sentinel-2 per clear scene, corridor spans with a lasting change per summer: 2023 3, 2024 5, 2025 1, 2026 0
+    (beside the corridor 10, 14, 11, 18). The summer pair 2025-2026 saw change on 15 spans, all 15 explained by open
+    data (100% of the area), most of it farming on the fields under the line.
+  - Sentinel-1 per pass, 1.9.2025 to 26.11.2026 (1.23 years), against Sentinel-2 change in 2024-25 and 2025-26: the
+    corridor raised 10 of 134 quiet spans (19.2 per 100 km a year), the strip beside it 3 of 97 (5.8); with three
+    orbits required, 7.7 and 1.9. Six spans are in alarm now, raised by the radar alone in October and November 2026,
+    and field parcels explain all six (autumn ploughing under the line).
+  - So today on Fingrid's lines **nothing reaches a person**: 6 events, all explained; 0 unexplained.
+  - **A replay of the summer of 2024** (`gg-layers s2-scene --season 2024`, `gg-events --now 2024-10-01`, in a
+    separate database): 5 spans of Hikia-Nurmijarvi with a lasting change in the right-of-way first seen on 27.7.,
+    11.8. and 14.8.2024 (S-HN-065, 066, 071, 072, 073; about 60.58-60.60 N, 24.89-24.90 E, 16.8 to 18.5 km from the
+    Hikia end; 0.04 to 0.2 ha each), none explained by open data: 3 in the hybrid queue, 2 in the maintenance queue.
+    Most likely Fingrid's own right-of-way clearing; asked from Fingrid.
+  Fixed on the way: the pass catalogue, the Sentinel-2 day list and the weather were cached by date only and would
+  have given a new area the old line's passes and weather; they are now cached per area. The 2022 field parcel layer
+  has no `TUNNUS`; parcels are paged by their base parcel and number. 150 tests.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

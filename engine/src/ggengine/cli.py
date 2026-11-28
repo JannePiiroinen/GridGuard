@@ -93,6 +93,12 @@ def layers_main() -> None:
     pf.add_argument("--from-day", default="2022-09-01", help="the first day of the passes, the start of each pixel's normal")
     pf.add_argument("--to-day", help="the day after the last pass (default: tomorrow, UTC)")
     pf.add_argument("--workers", type=int, default=4)
+    sf = sub.add_parser("s2-scene-fetch", help="every Sentinel-2 day of each snow-free season over the line, clear-ground NDMI")
+    sf.add_argument("--from-year", type=int, default=2019)
+    sf.add_argument("--to-year", type=int, default=2026)
+    sf.add_argument("--workers", type=int, default=4)
+    sc_ = sub.add_parser("s2-scene", help="Sentinel-2 per clear scene against each pixel's own earlier summers, as observations")
+    sc_.add_argument("--dry-run", action="store_true", help="measure and print, write nothing")
     pa = sub.add_parser("s1-pass", help="the per-pass radar: every pass compared, the evidence per span, as observations")
     pa.add_argument("--from-day", default="2022-09-01")
     pa.add_argument("--evaluate-from", default="2025-09-01", help="passes before it are each pixel's normal")
@@ -118,6 +124,14 @@ def layers_main() -> None:
 
     if args.cmd == "s1":
         radar_main(url, zones, client, args.before, args.after, args.baseline_until)
+        return
+
+    if args.cmd == "s2-scene":
+        scene_main(url, zones, args.dry_run)
+        return
+
+    if args.cmd == "s2-scene-fetch":
+        scene_fetch_main(zones, args.from_year, args.to_year, args.workers)
         return
 
     if args.cmd == "s1-pass":
@@ -276,6 +290,193 @@ def pass_fetch_main(zones, from_day: str, to_day: str | None, workers: int) -> N
         "requests_sent_now": sum(c.requests for c in clients),
         "processing_units_spent_now": round(sum(c.pu_spent for c in clients), 1),
         "weather_days": len(weather), "weather_point": [round(lat, 3), round(lon, 3)],
+    }, indent=2))
+
+
+SCENE_RAW = RAW / "s2_scene"
+SEASON = ((5, 1), (10, 31))  # the snow-free season in which Sentinel-2 can compare the ground
+
+
+def s2_scene_tiles(zones):
+    """The Sentinel-2 tiles (the same six-span boxes as the summer tiles, on the 20 m grid)."""
+    return pass_tiles(zones)
+
+
+def scene_days(polygon: str, year: int) -> list[str]:
+    from datetime import date
+
+    from . import overpass_fetch as of
+
+    t0, t1 = date(year, *SEASON[0]), date(year, SEASON[1][0], SEASON[1][1])
+    from datetime import datetime, timedelta, timezone
+
+    today = datetime.now(timezone.utc).date()
+    t1 = min(t1 + timedelta(days=1), today + timedelta(days=1))
+    key = f"{t0}_{t1}" if t1 <= today - timedelta(days=30) else f"{t0}_{t1}_{today}"
+    return of.parse_s2_catalogue(of.fetch_s2_catalogue(polygon, t0, t1, SCENE_RAW / "catalogue" / f"{key}.json"))
+
+
+def scene_main(url: str, zones, dry_run: bool) -> None:
+    """gg-layers s2-scene: every clear Sentinel-2 observation of each season against the pixel's own earlier
+    summers, measured per summer and written as observations for the newest one (T40, P-14)."""
+    from datetime import date, datetime, timezone
+
+    import numpy as np
+    import psycopg
+    import rasterio
+    from rasterio.features import geometry_mask
+
+    from . import layers
+    from . import overpass_fetch as of
+    from . import scenes as sc
+    from .db import line_km, upsert_observations
+
+    tiles = s2_scene_tiles(zones)
+    per_tile = []  # (chunk, transform, {day: array})
+    all_days: set[date] = set()
+    for chunk, box in tiles:
+        prefix = f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}_"
+        files = sorted((SCENE_RAW / "img").glob(prefix + "*.tif"))
+        by_day, tf = {}, None
+        for f in files:
+            got = json.loads(f.with_suffix(".json").read_text())["days"]
+            with rasterio.open(f) as ds:
+                a, tf = of.decode_ndmi(ds.read()), ds.transform
+            for i, d in enumerate(got):
+                by_day[date.fromisoformat(d)] = a[i]
+        if not by_day:
+            raise SystemExit(f"no Sentinel-2 scenes for tile {prefix}; run gg-layers s2-scene-fetch first")
+        per_tile.append((chunk, tf, by_day))
+        all_days |= set(by_day)
+    days = sorted(d for d in all_days if sc.half_month(d) is not None)
+    years = sorted({d.year for d in days})
+    day_pos = {d: i for i, d in enumerate(days)}
+
+    stacks, classes, masks = [], [], []
+    for chunk, tf, by_day in per_tile:
+        shape = next(iter(by_day.values())).shape
+        st = np.full((len(days),) + shape, np.nan, dtype=np.float32)
+        for d, a in by_day.items():
+            if d in day_pos:
+                st[day_pos[d]] = a
+        cl = np.full(shape, -1, dtype=int)
+        parts = []
+        for z in chunk:
+            zone = geometry_mask([z.zone], out_shape=shape, transform=tf, invert=True)
+            corr = geometry_mask([z.corridor], out_shape=shape, transform=tf, invert=True) & zone
+            cl[zone & ~corr & (cl < 0)] = 1
+            cl[corr] = 0
+            parts.append((z.span_id, zone, corr, zone & ~corr))
+        stacks.append(st)
+        classes.append(cl)
+        masks.append(parts)
+
+    devs = []
+    for st in stacks:
+        norm = sc.own_normals(sc.bin_medians(st, days, years), years)
+        devs.append(sc.deviations(st, days, norm, years))
+    levels = sc.day_levels(devs, classes, 2)
+    devs = [sc.subtract_levels(d, c, levels) for d, c in zip(devs, classes)]
+    judged_years = [y for y in years if any(np.isfinite(d[[i for i, x in enumerate(days) if x.year == y]]).any()
+                                            for d in devs)]
+
+    with psycopg.connect(url) as conn:
+        km = float(line_km(conn))
+
+    def judge(year: int, k: float = sc.K_SPREADS, min_drop: float = sc.MIN_DROP):
+        rows = [i for i, d in enumerate(days) if d.year == year]
+        out = {}
+        for dev, parts in zip(devs, masks):
+            spread = sc.spreads(dev, days, judged=year)
+            first = sc.lasting_change(dev, spread, rows, k=k, min_drop=min_drop)
+            for sid, zone, corr, beside in parts:
+                for name, part in (("corridor", corr), ("beside", beside)):
+                    clear_any = np.isfinite(dev[:, part]).any(axis=1) if part.any() else np.zeros(len(days), bool)
+                    out[(sid, name)] = sc.part_change(first, part, zone, clear_any, rows)
+        return out
+
+    grid_rows = []
+    for k, md in ((3.0, 0.08), (3.0, 0.12), (4.0, 0.12)):
+        row = {"k_spreads": k, "min_drop": md}
+        for y in judged_years:
+            r = judge(y, k, md)
+            row[str(y)] = {p: sum(1 for (sid, pp), x in r.items() if pp == p and x.first_seen_idx is not None)
+                           for p in ("corridor", "beside")}
+        grid_rows.append(row)
+
+    per_year, newest = {}, None
+    for y in judged_years:
+        res = judge(y)
+        per_year[y] = {
+            part: {"spans_raised": sum(1 for (sid, p), r in res.items() if p == part and r.first_seen_idx is not None),
+                   "changed_ha": round(sum(float(r.changed_px.sum()) for (sid, p), r in res.items() if p == part)
+                                       * layers.PIXEL_M2 / 10000, 2)}
+            for part in ("corridor", "beside")
+        }
+        for part in ("corridor", "beside"):
+            per_year[y][part]["per_100_km_a_year"] = round(per_year[y][part]["spans_raised"] / km * 100, 1)
+        newest = (y, res)
+
+    written = None
+    if not dry_run and newest is not None:
+        y, res = newest
+        tf_of = {sid: tf for (chunk, tf, _), parts in zip(per_tile, masks) for sid, *_ in parts}
+        rows = {sc.SOURCE: [], sc.SOURCE_BESIDE: []}
+        for (sid, part), r in res.items():
+            src = sc.SOURCE if part == "corridor" else sc.SOURCE_BESIDE
+            if r.last_clear_idx is None:
+                rows[src].append((sid, date(y, 5, 1), date(y, 10, 31), None, None, None))
+            elif r.first_seen_idx is not None:
+                geom = layers.pixels_geom(r.changed_px, tf_of[sid])
+                rows[src].append((sid, days[r.first_seen_idx], days[r.last_clear_idx], float(r.changed_px.sum()),
+                                  float(r.changed_px.sum() * layers.PIXEL_M2), geom.wkt if geom else None))
+            else:
+                rows[src].append((sid, date(y, 5, 1), days[r.last_clear_idx], 0.0, 0.0, None))
+        with psycopg.connect(url) as conn:
+            for src, rs in rows.items():
+                for sid, t0, t1, mag, area, geom in rs:
+                    upsert_observations(conn, src, "terrain", t0.isoformat(), t1.isoformat(), [(sid, mag, area, geom)])
+        written = {src: {"rows": len(rs), "with_change": sum(1 for r in rs if r[4])} for src, rs in rows.items()}
+
+    print(json.dumps({
+        "days": len(days), "years": years, "days_per_year": {y: sum(1 for d in days if d.year == y) for y in years},
+        "rule": {"k_spreads": sc.K_SPREADS, "min_drop": sc.MIN_DROP, "min_earlier_years": sc.MIN_EARLIER_YEARS,
+                 "lasting": "the later clear observations of the season confirm the drop", "min_patch_px": sc.MIN_PATCH_PX},
+        "line_km": round(km, 2),
+        "raised_per_summer": per_year,
+        "spans_raised_by_rule": grid_rows,
+        "newest_summer_raised_corridor": sorted(sid for (sid, p), r in (newest[1].items() if newest else [])
+                                                if p == "corridor" and r.first_seen_idx is not None),
+        "written": written,
+    }, indent=2, default=str))
+
+
+def scene_fetch_main(zones, from_year: int, to_year: int, workers: int) -> None:
+    """gg-layers s2-scene-fetch: each tile's clear-ground NDMI for every Sentinel-2 day of each season (T40, P-14)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from . import overpass_fetch as of
+    from . import sentinel
+
+    polygon = line_polygon_ll(zones)
+    days_by_year = {y: scene_days(polygon, y) for y in range(from_year, to_year + 1)}
+    tiles = s2_scene_tiles(zones)
+    jobs = [(box, y, days) for _, box in tiles for y, days in days_by_year.items() if days]
+    clients = [sentinel.Cdse() for _ in range(max(1, workers))]
+
+    def run(i_job):
+        i, (box, y, days) = i_job
+        tag = f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}_{y}_{len(days)}"
+        _, got = of.fetch_scenes(clients[i % len(clients)], box, days, SCENE_RAW / "img", tag)
+        return len(got)
+
+    with ThreadPoolExecutor(max_workers=len(clients)) as pool:
+        got = list(pool.map(run, enumerate(jobs)))
+    print(json.dumps({
+        "days_per_year": {y: len(d) for y, d in days_by_year.items()},
+        "tiles": len(tiles), "requests": len(jobs), "samples_received": sum(got),
+        "requests_sent_now": sum(c.requests for c in clients),
+        "processing_units_spent_now": round(sum(c.pu_spent for c in clients), 1),
     }, indent=2))
 
 
@@ -726,9 +927,9 @@ def events_main() -> None:
     import psycopg
     from shapely import STRtree, wkt
 
-    from . import events, explainers, grid, layers, overpass, radar
+    from . import events, explainers, grid, layers, overpass, radar, scenes
     from .db import (line_km, read_changes, read_engine_events, read_event_inputs, read_explainers, read_level,
-                     read_span_zones, read_watches, upsert_cost_params, write_events)
+                     read_span_zones, read_watches, retire_unconfirmed, upsert_cost_params, write_events)
 
     parser = argparse.ArgumentParser(prog="gg-events")
     parser.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
@@ -742,10 +943,17 @@ def events_main() -> None:
 
     with psycopg.connect(url) as conn:
         level = read_level(conn)
-        spans = read_event_inputs(conn, layers.S2_SOURCE, (radar.S1_SOURCE,))
+        # The alarm comes from Sentinel-2 per clear scene when it has run (T40); the summer pair stays the
+        # measure of the explanation rate below.
+        has_scenes = conn.execute("SELECT EXISTS (SELECT 1 FROM observation WHERE source = %s AND NOT simulated)",
+                                  (scenes.SOURCE,)).fetchone()[0]
+        primary = scenes.SOURCE if has_scenes else layers.S2_SOURCE
+        spans = read_event_inputs(conn, primary, (radar.S1_SOURCE,))
         if not spans:
             raise SystemExit("no observations in the database; run gg-layers s2 first")
         changes = {sid: (wkt.loads(g), t0, t1) for sid, (g, t0, t1) in read_changes(conn, layers.S2_SOURCE).items()}
+        primary_changes = ({sid: (wkt.loads(g), t0, t0) for sid, (g, t0, t1) in read_changes(conn, primary).items()}
+                           if has_scenes else changes)
         bare = {sid: wkt.loads(g) for sid, (g, _, _) in read_changes(conn, layers.S2_BARE_SOURCE).items()}
         known = read_explainers(conn, ("metsakeskus:", "simulated:worklist:"))
         km = line_km(conn)
@@ -767,9 +975,11 @@ def events_main() -> None:
         "open_data_without_the_own_project": lambda e: not e.simulated and not e.own_project,
     }
     told, rate_events, rate_m2 = {}, dict.fromkeys(subsets, 0), dict.fromkeys(subsets, 0.0)
+    # A change seen per scene is judged at the day it was first seen: a declaration that arrived later is late.
+    for sid, (change, t0, t1) in primary_changes.items():
+        told[sid] = explainers.explain(change, t0, t1, near(change), bare.get(sid))
     for sid, (change, t0, t1) in changes.items():
         candidates = near(change)
-        told[sid] = explainers.explain(change, t0, t1, candidates, bare.get(sid))
         for name, keep in subsets.items():
             subset = [e for e in candidates if keep(e)]
             rate_events[name] += explainers.explain(change, t0, t1, subset, bare.get(sid)).explained
@@ -795,13 +1005,19 @@ def events_main() -> None:
                               told_strip.rejected)
 
     spans = [replace(s, corridor_watch=watch_corridor.get(s.span_id), beside_watch=watch_beside.get(s.span_id),
-                     radar_verdict=radar_verdict(s.span_id)) for s in spans]
+                     radar_verdict=radar_verdict(s.span_id),
+                     seen_at=primary_changes[s.span_id][1] if has_scenes and s.span_id in primary_changes else None)
+             for s in spans]
     desired = events.evaluate(spans, params, level, now, radar_rate=overpass.QUIET_ALARMS_PER_SPAN_YEAR)
     with psycopg.connect(url) as conn:
         plan = events.plan_writes(read_engine_events(conn), desired)
+        retired = []
         if not args.dry_run:
             upsert_cost_params(conn, params)
             write_events(conn, plan)
+            if has_scenes:
+                # The summer pair raised these; every clear day of the season found no lasting change.
+                retired = retire_unconfirmed(conn, plan.not_observed, layers.S2_SOURCE, scenes.SOURCE)
 
     checked = sum(s.seen for s in spans)
     capacity = params.levels[level].capacity_hybrid
@@ -834,7 +1050,8 @@ def events_main() -> None:
     print(json.dumps({
         "now": now.isoformat(timespec="minutes"),
         "level": level,
-        "source": layers.S2_SOURCE,
+        "source": primary,
+        "explanation_rate_measured_on": layers.S2_SOURCE,
         "confirming_source": radar.S1_SOURCE,
         "spans_observed": len(spans),
         "spans_checked": checked,
@@ -889,6 +1106,13 @@ def events_main() -> None:
         "would_write": {"insert": len(plan.inserts), "update": len(plan.updates), "unchanged": plan.unchanged}
         if args.dry_run else None,
         "not_observed_anymore": plan.not_observed,
+        "taken_out_of_the_queues_no_lasting_change": retired,
+        "per_scene_alarm_open_data_only": ({
+            "spans_with_a_lasting_change": len(primary_changes),
+            "explained_by_open_data": sum(explainers.explain(c, t0, t1, [e for e in near(c) if not e.simulated],
+                                                             bare.get(sid)).explained
+                                          for sid, (c, t0, t1) in primary_changes.items()),
+        } if has_scenes else None),
     }, indent=2))
 
 

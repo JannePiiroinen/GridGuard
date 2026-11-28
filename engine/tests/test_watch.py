@@ -60,3 +60,15 @@ def test_a_declaration_explains_the_radar_only_when_valid_when_it_saw_and_large_
     assert not told.explained and told.rejected == ("before_declaration",)
     tiny = replace(decl, geom=box(95, 0, 100, 50))  # under 0.1 ha of the strip even with the tolerance
     assert not explainers.explain_strip(strip, SEEN, [tiny]).explained
+
+
+def test_a_change_seen_per_scene_says_since_when_even_without_the_radar():
+    spans = line(20)
+    changed = spans[-1]
+    seen = datetime(2026, 6, 14, 9, 50, tzinfo=timezone.utc)
+    spans[-1] = replace(changed, seen_at=seen)
+    e = by_span(events.evaluate(spans, params(), "normal", NOW))[changed.span_id]
+    assert e.first_seen_at == seen and e.last_pass_at is None
+    spans[-1] = replace(changed, seen_at=seen, corridor_watch=watch(True, 3))
+    e = by_span(events.evaluate(spans, params(), "normal", NOW, radar_rate={"corridor": 0.06}))[changed.span_id]
+    assert e.first_seen_at == seen and e.passes_agreeing == 3  # Sentinel-2 saw it before the radar agreed

@@ -106,6 +106,20 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers s1-pass)
    ```
 
+   In the snow-free season the same for Sentinel-2: every clear observation since 2019 (about 75 days a season;
+   about 90 processing units the first time), each pixel against its own earlier summers in the same half
+   month, the day's line-wide level removed, a change kept when two consecutive clear observations show it.
+   When it has run, the events take their alarm from it; the summer pair of step 2 stays the measure of the
+   explanation rate.
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers s2-scene-fetch)
+   ```
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers s2-scene)
+   ```
+
    Each span's next free Sentinel-1 pass comes from ESA's published acquisition plans
    (`GG_S1_PLANS_PAGE` in `.env`, no key):
 

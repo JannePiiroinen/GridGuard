@@ -31,12 +31,12 @@ timeline does not carry. [`BUILD_INFO.json`](BUILD_INFO.json) tells the **state*
 ## Petri
 
 Order decided by Petri on 28.11. afternoon: the pitch's numbers first, then the archive images, then the rest if time is left.
+Done on 28.11. evening: P-20, the pitch's numbers (README "What was measured", `python -m ggengine.measure`).
 Taken off on 28.11.: P-5 (decision T49: the API writes the simulated Kinéis alert, Janne's PR 63; Janne rehearsed the isolated
 run) and P-6 (decision T51: Galileo OSNMA is on the roadmap).
 
 | Code | Task | Why / notes |
 |---|---|---|
-| P-20 | The pitch's numbers by Sun 10:00, each from a measured run with how it was measured: the explanation rate as two numbers (GET /stats/explained: all open data, without the operator's own project), the detection share against confirmed harvests as a range with its sample size, false alarms per 100 km for the period they were measured over. | Roadmap gate Sun 10:00, decision T32. A rate keeps its period (LESSONS 28.11.). The funnel of 28.11. (Atlas, Sami's) is measured; its naive row is an illustration. |
 | P-19 | The Copernicus very high resolution archive per finding: the Contributing Missions products taken after the change began (catalogue facts only: mission, date, cloud, resolution class, access), a table of its own and a line in the event's reasoning, as a step before anything is paid. | Decision T52. The catalogue is open (OData, collection CCM); the images need eligibility. Measured 28.11. over Fingrid's lines: WorldView-2 22.6.2026 (0% cloud), Pléiades and Pléiades Neo 2024-2025, no ICEYE. A contract change: announce it. |
 | P-16 | The per-pass radar's history per span (each pass's evidence as observation rows, for the control room's chart), and the radar's pixels inside an alarmed part, so a declaration can be checked against where the change is. | Decision T40. P-2 names the part of the span, not the pixels. |
 | P-12 | Cases instead of spans: unexplained spans at most two apart are one case, a run of at least five spans of clearing in an opening is one question to the maintenance planner, and a span whose change reaches beyond the corridor or is three times its run's usual size stays a case of its own. The kind of change as a label on the case. | Decision P8. If time is left. |

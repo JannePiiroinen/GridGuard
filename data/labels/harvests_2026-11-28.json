@@ -1,0 +1,758 @@
+{
+ "what": "Forest-use declarations in the zones the engine watches (a span's corridor or its reference strip), valid between the summers 2025 and 2026, each judged by a person: felled between the summers or not",
+ "judged_by": "Petri Korhonen",
+ "judged_at": "2026-11-28",
+ "how": "Sentinel-2 L2A true-colour summer medians (June to August) of 2025 and 2026 at 10 m, the declaration outlined; felled = a felling visible inside the declared area in 2026 that is not there in 2025",
+ "declarations": [
+  {
+   "n": 1,
+   "exp_id": 3,
+   "source": "metsakeskus:forestusedeclaration.24683045",
+   "arrived": "2022-11-17",
+   "ha": 6.03,
+   "version": "purpose-1 practice-13",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 2,
+   "exp_id": 1,
+   "source": "metsakeskus:forestusedeclaration.24618121",
+   "arrived": "2022-10-31",
+   "ha": 2.42,
+   "version": "purpose-5 practice-9",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 3,
+   "exp_id": 4,
+   "source": "metsakeskus:forestusedeclaration.24683046",
+   "arrived": "2022-11-17",
+   "ha": 6.13,
+   "version": "purpose-1 practice-13",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 4,
+   "exp_id": 14,
+   "source": "metsakeskus:forestusedeclaration.25738849",
+   "arrived": "2023-12-13",
+   "ha": 3.55,
+   "version": "purpose-1 practice-2",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 5,
+   "exp_id": 43,
+   "source": "metsakeskus:forestusedeclaration.26802111",
+   "arrived": "2024-12-20",
+   "ha": 7.45,
+   "version": "purpose-6 practice-20",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 6,
+   "exp_id": 25,
+   "source": "metsakeskus:forestusedeclaration.24812776",
+   "arrived": "2023-01-02",
+   "ha": 1.44,
+   "version": "purpose-2 practice-1",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 7,
+   "exp_id": 42,
+   "source": "metsakeskus:forestusedeclaration.26790841",
+   "arrived": "2024-12-18",
+   "ha": 1.38,
+   "version": "purpose-6 practice-20",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 8,
+   "exp_id": 41,
+   "source": "metsakeskus:forestusedeclaration.26790840",
+   "arrived": "2024-12-18",
+   "ha": 3.0,
+   "version": "purpose-6 practice-20",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 9,
+   "exp_id": 68,
+   "source": "metsakeskus:forestusedeclaration.26846451",
+   "arrived": "2025-01-13",
+   "ha": 0.32,
+   "version": "purpose-1 practice-3",
+   "label": "unsure",
+   "felled": null
+  },
+  {
+   "n": 10,
+   "exp_id": 67,
+   "source": "metsakeskus:forestusedeclaration.26846450",
+   "arrived": "2025-01-13",
+   "ha": 0.42,
+   "version": "purpose-1 practice-3",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 11,
+   "exp_id": 9,
+   "source": "metsakeskus:forestusedeclaration.24434872",
+   "arrived": "2022-09-12",
+   "ha": 0.9,
+   "version": "purpose-1 practice-1",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 12,
+   "exp_id": 10,
+   "source": "metsakeskus:forestusedeclaration.24434873",
+   "arrived": "2022-09-12",
+   "ha": 0.21,
+   "version": "purpose-1 practice-3",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 13,
+   "exp_id": 89,
+   "source": "metsakeskus:forestusedeclaration.28249244",
+   "arrived": "2026-07-06",
+   "ha": 2.82,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 14,
+   "exp_id": 66,
+   "source": "metsakeskus:forestusedeclaration.26846447",
+   "arrived": "2025-01-13",
+   "ha": 1.18,
+   "version": "purpose-1 practice-3",
+   "label": "unsure",
+   "felled": null
+  },
+  {
+   "n": 15,
+   "exp_id": 65,
+   "source": "metsakeskus:forestusedeclaration.26846446",
+   "arrived": "2025-01-13",
+   "ha": 1.67,
+   "version": "purpose-1 practice-3",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 16,
+   "exp_id": 51,
+   "source": "metsakeskus:forestusedeclaration.26231547",
+   "arrived": "2024-07-03",
+   "ha": 3.3,
+   "version": "purpose-2 practice-2",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 17,
+   "exp_id": 69,
+   "source": "metsakeskus:forestusedeclaration.26846453",
+   "arrived": "2025-01-13",
+   "ha": 1.09,
+   "version": "purpose-3 practice-5",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 18,
+   "exp_id": 47,
+   "source": "metsakeskus:forestusedeclaration.26102797",
+   "arrived": "2024-05-24",
+   "ha": 0.55,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 19,
+   "exp_id": 63,
+   "source": "metsakeskus:forestusedeclaration.26939746",
+   "arrived": "2025-02-11",
+   "ha": 1.1,
+   "version": "purpose-1 practice-2",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 20,
+   "exp_id": 62,
+   "source": "metsakeskus:forestusedeclaration.26939747",
+   "arrived": "2025-02-11",
+   "ha": 0.43,
+   "version": "purpose-1 practice-2",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 21,
+   "exp_id": 73,
+   "source": "metsakeskus:forestusedeclaration.27229866",
+   "arrived": "2025-05-27",
+   "ha": 0.92,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 22,
+   "exp_id": 61,
+   "source": "metsakeskus:forestusedeclaration.26919791",
+   "arrived": "2025-02-04",
+   "ha": 0.97,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 23,
+   "exp_id": 60,
+   "source": "metsakeskus:forestusedeclaration.26919790",
+   "arrived": "2025-02-04",
+   "ha": 1.01,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 24,
+   "exp_id": 59,
+   "source": "metsakeskus:forestusedeclaration.26919788",
+   "arrived": "2025-02-04",
+   "ha": 1.45,
+   "version": "purpose-1 practice-3",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 25,
+   "exp_id": 58,
+   "source": "metsakeskus:forestusedeclaration.26919789",
+   "arrived": "2025-02-04",
+   "ha": 1.01,
+   "version": "purpose-1 practice-3",
+   "label": "unsure",
+   "felled": null
+  },
+  {
+   "n": 26,
+   "exp_id": 64,
+   "source": "metsakeskus:forestusedeclaration.26993565",
+   "arrived": "2025-03-03",
+   "ha": 0.96,
+   "version": "purpose-3 practice-8",
+   "label": "unsure",
+   "felled": null
+  },
+  {
+   "n": 27,
+   "exp_id": 85,
+   "source": "metsakeskus:forestusedeclaration.27963738",
+   "arrived": "2026-03-18",
+   "ha": 0.26,
+   "version": "purpose-1 practice-3",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 28,
+   "exp_id": 16,
+   "source": "metsakeskus:forestusedeclaration.25001853",
+   "arrived": "2023-03-23",
+   "ha": 0.44,
+   "version": "purpose-1 practice-2",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 29,
+   "exp_id": 15,
+   "source": "metsakeskus:forestusedeclaration.25001854",
+   "arrived": "2023-03-23",
+   "ha": 0.62,
+   "version": "purpose-1 practice-2",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 30,
+   "exp_id": 38,
+   "source": "metsakeskus:forestusedeclaration.26705615",
+   "arrived": "2024-11-27",
+   "ha": 1.76,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 31,
+   "exp_id": 2,
+   "source": "metsakeskus:forestusedeclaration.24621339",
+   "arrived": "2022-10-31",
+   "ha": 0.46,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 32,
+   "exp_id": 55,
+   "source": "metsakeskus:forestusedeclaration.26417689",
+   "arrived": "2024-09-16",
+   "ha": 0.28,
+   "version": "purpose-3 practice-8",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 33,
+   "exp_id": 54,
+   "source": "metsakeskus:forestusedeclaration.26417688",
+   "arrived": "2024-09-16",
+   "ha": 0.23,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 34,
+   "exp_id": 53,
+   "source": "metsakeskus:forestusedeclaration.26417687",
+   "arrived": "2024-09-16",
+   "ha": 0.56,
+   "version": "purpose-3 practice-8",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 35,
+   "exp_id": 45,
+   "source": "metsakeskus:forestusedeclaration.26019996",
+   "arrived": "2024-04-24",
+   "ha": 0.75,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 36,
+   "exp_id": 46,
+   "source": "metsakeskus:forestusedeclaration.26019997",
+   "arrived": "2024-04-24",
+   "ha": 0.14,
+   "version": "purpose-3 practice-8",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 37,
+   "exp_id": 36,
+   "source": "metsakeskus:forestusedeclaration.26659771",
+   "arrived": "2024-11-15",
+   "ha": 0.59,
+   "version": "purpose-2 practice-12",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 38,
+   "exp_id": 35,
+   "source": "metsakeskus:forestusedeclaration.26659769",
+   "arrived": "2024-11-15",
+   "ha": 1.08,
+   "version": "purpose-1 practice-2",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 39,
+   "exp_id": 37,
+   "source": "metsakeskus:forestusedeclaration.26659773",
+   "arrived": "2024-11-15",
+   "ha": 1.33,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 40,
+   "exp_id": 52,
+   "source": "metsakeskus:forestusedeclaration.26357883",
+   "arrived": "2024-08-27",
+   "ha": 0.77,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 41,
+   "exp_id": 33,
+   "source": "metsakeskus:forestusedeclaration.26462021",
+   "arrived": "2024-09-26",
+   "ha": 1.07,
+   "version": "purpose-3 practice-5",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 42,
+   "exp_id": 32,
+   "source": "metsakeskus:forestusedeclaration.26462019",
+   "arrived": "2024-09-26",
+   "ha": 1.17,
+   "version": "purpose-3 practice-5",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 43,
+   "exp_id": 11,
+   "source": "metsakeskus:forestusedeclaration.24462983",
+   "arrived": "2022-09-19",
+   "ha": 6.36,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 44,
+   "exp_id": 6,
+   "source": "metsakeskus:forestusedeclaration.24812560",
+   "arrived": "2022-12-30",
+   "ha": 2.03,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 45,
+   "exp_id": 7,
+   "source": "metsakeskus:forestusedeclaration.24812561",
+   "arrived": "2022-12-30",
+   "ha": 2.08,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 46,
+   "exp_id": 5,
+   "source": "metsakeskus:forestusedeclaration.24812565",
+   "arrived": "2022-12-30",
+   "ha": 3.31,
+   "version": "purpose-1 practice-2",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 47,
+   "exp_id": 40,
+   "source": "metsakeskus:forestusedeclaration.26765084",
+   "arrived": "2024-12-11",
+   "ha": 0.42,
+   "version": "purpose-1 practice-3",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 48,
+   "exp_id": 49,
+   "source": "metsakeskus:forestusedeclaration.26178313",
+   "arrived": "2024-06-13",
+   "ha": 1.36,
+   "version": "purpose-1 practice-3",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 49,
+   "exp_id": 48,
+   "source": "metsakeskus:forestusedeclaration.26178311",
+   "arrived": "2024-06-13",
+   "ha": 2.85,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 50,
+   "exp_id": 88,
+   "source": "metsakeskus:forestusedeclaration.28212309",
+   "arrived": "2026-06-18",
+   "ha": 6.97,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 51,
+   "exp_id": 90,
+   "source": "metsakeskus:forestusedeclaration.28287007",
+   "arrived": "2026-08-03",
+   "ha": 6.97,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 52,
+   "exp_id": 71,
+   "source": "metsakeskus:forestusedeclaration.27152410",
+   "arrived": "2025-05-02",
+   "ha": 0.65,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 53,
+   "exp_id": 72,
+   "source": "metsakeskus:forestusedeclaration.27152411",
+   "arrived": "2025-05-02",
+   "ha": 1.72,
+   "version": "purpose-1 practice-1",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 54,
+   "exp_id": 8,
+   "source": "metsakeskus:forestusedeclaration.24199766",
+   "arrived": "2022-06-23",
+   "ha": 1.25,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 55,
+   "exp_id": 28,
+   "source": "metsakeskus:forestusedeclaration.25411820",
+   "arrived": "2023-09-06",
+   "ha": 1.84,
+   "version": "purpose-3 practice-5",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 56,
+   "exp_id": 27,
+   "source": "metsakeskus:forestusedeclaration.25411829",
+   "arrived": "2023-09-06",
+   "ha": 2.5,
+   "version": "purpose-3 practice-7",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 57,
+   "exp_id": 17,
+   "source": "metsakeskus:forestusedeclaration.25025344",
+   "arrived": "2023-03-31",
+   "ha": 0.45,
+   "version": "purpose-2 practice-12",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 58,
+   "exp_id": 19,
+   "source": "metsakeskus:forestusedeclaration.25025348",
+   "arrived": "2023-03-31",
+   "ha": 0.33,
+   "version": "purpose-3 practice-8",
+   "label": "unsure",
+   "felled": null
+  },
+  {
+   "n": 59,
+   "exp_id": 20,
+   "source": "metsakeskus:forestusedeclaration.25025346",
+   "arrived": "2023-03-31",
+   "ha": 0.47,
+   "version": "purpose-2 practice-12",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 60,
+   "exp_id": 18,
+   "source": "metsakeskus:forestusedeclaration.25025347",
+   "arrived": "2023-03-31",
+   "ha": 0.22,
+   "version": "purpose-3 practice-8",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 61,
+   "exp_id": 21,
+   "source": "metsakeskus:forestusedeclaration.25025350",
+   "arrived": "2023-03-31",
+   "ha": 0.64,
+   "version": "purpose-3 practice-8",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 62,
+   "exp_id": 22,
+   "source": "metsakeskus:forestusedeclaration.25025345",
+   "arrived": "2023-03-31",
+   "ha": 0.71,
+   "version": "purpose-2 practice-12",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 63,
+   "exp_id": 57,
+   "source": "metsakeskus:forestusedeclaration.27698114",
+   "arrived": "2025-12-01",
+   "ha": 10.8,
+   "version": "purpose-3 practice-8",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 64,
+   "exp_id": 24,
+   "source": "metsakeskus:forestusedeclaration.25025349",
+   "arrived": "2023-03-31",
+   "ha": 1.57,
+   "version": "purpose-3 practice-8",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 65,
+   "exp_id": 23,
+   "source": "metsakeskus:forestusedeclaration.25025351",
+   "arrived": "2023-03-31",
+   "ha": 0.3,
+   "version": "purpose-3 practice-8",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 66,
+   "exp_id": 56,
+   "source": "metsakeskus:forestusedeclaration.27698115",
+   "arrived": "2025-12-01",
+   "ha": 3.14,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 67,
+   "exp_id": 75,
+   "source": "metsakeskus:forestusedeclaration.27324086",
+   "arrived": "2025-06-28",
+   "ha": 0.64,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 68,
+   "exp_id": 76,
+   "source": "metsakeskus:forestusedeclaration.27324085",
+   "arrived": "2025-06-28",
+   "ha": 10.32,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 69,
+   "exp_id": 74,
+   "source": "metsakeskus:forestusedeclaration.27324080",
+   "arrived": "2025-06-28",
+   "ha": 4.71,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 70,
+   "exp_id": 50,
+   "source": "metsakeskus:forestusedeclaration.26220535",
+   "arrived": "2024-06-28",
+   "ha": 9.93,
+   "version": "purpose-1 practice-3",
+   "label": "felled",
+   "felled": true
+  },
+  {
+   "n": 71,
+   "exp_id": 13,
+   "source": "metsakeskus:forestusedeclaration.25638027",
+   "arrived": "2023-11-13",
+   "ha": 8.55,
+   "version": "purpose-5 practice-9",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 72,
+   "exp_id": 87,
+   "source": "metsakeskus:forestusedeclaration.28041054",
+   "arrived": "2026-04-21",
+   "ha": 0.57,
+   "version": "purpose-1 practice-3",
+   "label": "unsure",
+   "felled": null
+  },
+  {
+   "n": 73,
+   "exp_id": 44,
+   "source": "metsakeskus:forestusedeclaration.25867208",
+   "arrived": "2024-02-08",
+   "ha": 0.48,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 74,
+   "exp_id": 31,
+   "source": "metsakeskus:forestusedeclaration.26458431",
+   "arrived": "2024-09-25",
+   "ha": 0.56,
+   "version": "purpose-1 practice-3",
+   "label": "not_felled",
+   "felled": false
+  },
+  {
+   "n": 75,
+   "exp_id": 91,
+   "source": "metsakeskus:forestusedeclaration.28325348",
+   "arrived": "2026-08-18",
+   "ha": 3.76,
+   "version": "purpose-5 practice-9",
+   "label": "not_felled",
+   "felled": false
+  }
+ ]
+}

@@ -232,6 +232,10 @@ and each session writes only under its own.
 
 ### Janne
 
+- The cost calculator is hidden (Janne's call, 28.11.): its worst-case figure for the whole grid would be the
+  first number a Fingrid reader sees, and its inputs are estimates. The morning list no longer links it and the
+  web image no longer serves `cost.html`; the page and `GET /cost` stay in the repository to bring back once
+  measured shares exist.
 - No prices in the control room's options (Janne's call, 28.11.): ICEYE's, a crew's and a drone's real prices
   are not known, so the reasoning page, the morning list's cards and the autodemo show what each option does
   and how soon it answers, not a euro figure. Waiting for the free look still says "free". The cost

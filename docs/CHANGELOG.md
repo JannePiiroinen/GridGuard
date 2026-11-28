@@ -204,6 +204,10 @@ and each session writes only under its own.
 
 ### Janne
 
+- `GET /log/verify` (contract): `ledger_verify()` with the links checked, the first bad link (null when
+  the chain holds), the head and when it was verified. The control room's bar has a Log button that
+  recomputes every link on demand and turns green with the count or red with the broken link, for the
+  crisis moment on stage (J-2). Checked over CDP: 17 of 17 links verified on the local stack.
 - `GET /health` gives the contract's fields: `mode` (online or isolated, from whether the box can open a
   connection to `HEALTH_PROBE_HOST`, cached 20 s; not claimed without a probe), `data_age_h` and
   `last_sync` from the newest observation, `pending_reports` (field tasks sent with no report since),

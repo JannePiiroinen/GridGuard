@@ -530,6 +530,31 @@ def event_image(event_id: int, kind: Literal["true_colour", "radar_vh"], role: L
     return Response(content=bytes(rows[0]["png"]), media_type="image/png", headers=headers)
 
 
+@app.get("/log/verify")
+def log_verify() -> dict:
+    """The ledger's verification: every link recomputed in the database (ledger_verify). first_bad_seq is
+    null when the whole chain holds; head is the last good hash."""
+    rows = query(
+        """
+        SELECT v.checked, v.first_bad_seq, v.head,
+               (SELECT count(*) FROM ledger) AS links,
+               (SELECT max(created_at) FROM ledger) AS last_link_at,
+               clock_timestamp() AS verified_at
+        FROM ledger_verify() v
+        """
+    )
+    r = rows[0]
+    return {
+        "ok": r["first_bad_seq"] is None,
+        "checked": r["checked"],
+        "links": r["links"],
+        "first_bad_seq": r["first_bad_seq"],
+        "head": r["head"],
+        "last_link_at": json_value(r["last_link_at"]),
+        "verified_at": json_value(r["verified_at"]),
+    }
+
+
 @app.get("/readiness")
 def readiness() -> dict:
     """The current readiness level, who set it, when and why; normal when no one has set one."""

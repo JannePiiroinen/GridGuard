@@ -33,6 +33,10 @@
       background: var(--unexplained); color: var(--bg); }
     .card-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
     .pill { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+    .chip-btn { border: 1px solid var(--line); font: inherit; font-size: 13px; color: var(--text); cursor: pointer; min-height: 32px; }
+    .chip-btn:hover, .chip-btn:focus-visible { border-color: var(--text); outline: none; }
+    .chip-btn.ok { background: #e6f4ec; border-color: #9fd3b4; color: #1d6b40; }
+    .chip-btn.bad { background: #fdecee; border-color: var(--unexplained); color: var(--unexplained); }
     .pill.decided { background: #e6f4ec; border-color: #9fd3b4; color: #1d6b40; font-weight: 600; }
     .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
@@ -71,7 +75,7 @@
     <span class="chip" id="readiness" title="Set by a person, never inferred">Readiness <b id="readiness-level">–</b></span>
     <span class="chip" id="pending" hidden title="Field tasks sent out and still waiting for a report">Waiting for the field <b class="num" id="pending-n">0</b></span>
     <span class="chip" id="alert" hidden title="The out-of-band alert through satellite IoT">Alert <b id="alert-state">–</b></span>
-    <span class="chip" id="ledger" hidden title="The start of the tamper-evident log's last hash">Log <b class="mono" id="ledger-head">–</b></span>
+    <button class="chip chip-btn" id="ledger" hidden type="button" title="Recompute every link of the tamper-evident log now">Log <b class="mono" id="ledger-head">–</b> <span id="ledger-verdict">Verify</span></button>
     <div class="status" id="status" data-state="unknown" role="status" aria-live="polite">
       <span class="dot"></span><span id="status-text">Checking…</span>
     </div>
@@ -323,6 +327,24 @@
       focusPopup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" })
         .setLngLat(b.getCenter()).setHTML(spanPopup(f.properties)).addTo(map);
     }
+
+    // ---- The log: recompute every link on demand (the crisis moment shows it on stage) ----
+    $("ledger").addEventListener("click", async () => {
+      const b = $("ledger");
+      $("ledger-verdict").textContent = "Verifying…";
+      b.classList.remove("ok", "bad");
+      try {
+        const v = await api("/log/verify");
+        b.classList.add(v.ok ? "ok" : "bad");
+        $("ledger-verdict").textContent = v.ok
+          ? `✓ ${v.checked} links verified`
+          : `✗ broken at link ${v.first_bad_seq}`;
+        b.title = `Verified ${new Date(v.verified_at).toLocaleTimeString("en-GB")}: ${v.checked} of ${v.links} links; head ${v.head}`;
+      } catch {
+        b.classList.add("bad");
+        $("ledger-verdict").textContent = "Could not verify";
+      }
+    });
 
     // ---- Health ----
     function show(state, text) {

@@ -231,11 +231,18 @@
     const words = (s) => String(s ?? "").replaceAll("_", " ");
     const sim = (flag) => (flag ? ' <span class="sim">SIMULATED</span>' : "");
 
+    // The engine's observation sources by name (its layers.py, scenes.py, overpass.py); the seeds' own
+    // names (sentinel2_ndmi, sentinel1_mosaic) are kept so the simulated rows read the same way.
     function sourceName(source) {
       const s = String(source || "");
+      const beside = s.endsWith("-beside") ? " (strip beside the corridor)" : "";
+      if (s.startsWith("sentinel-2-l2a:per-scene")) return { name: `Sentinel-2, each clear scene${beside}`, unit: "spreads", mission: "Sentinel-2" };
+      if (s.startsWith("sentinel-2-l2a:bare-ground")) return { name: "Sentinel-2 bare ground (summer)", unit: "", mission: "Sentinel-2" };
       if (s.startsWith("sentinel-2") || s.startsWith("sentinel2")) return { name: "Sentinel-2 summer moisture index (NDMI)", unit: "NDMI", mission: "Sentinel-2" };
+      if (s.startsWith("sentinel-1-grd:per-pass")) return { name: `Sentinel-1 radar, each pass${beside}`, unit: "evidence", mission: "Sentinel-1" };
+      if (s.startsWith("sentinel-1-iw:monthly-mosaic")) return { name: "Sentinel-1 monthly mosaic score", unit: "σ", mission: "Sentinel-1" };
       if (s.startsWith("sentinel1_mosaic")) return { name: "Sentinel-1 monthly mosaic (VH)", unit: "dB", mission: "Sentinel-1" };
-      if (s.startsWith("sentinel-1") || s.startsWith("sentinel1")) return { name: "Sentinel-1 radar, per pass", unit: "σ", mission: "Sentinel-1" };
+      if (s.startsWith("sentinel-1") || s.startsWith("sentinel1")) return { name: "Sentinel-1 radar", unit: "", mission: "Sentinel-1" };
       return { name: s, unit: "", mission: s };
     }
 
@@ -274,7 +281,7 @@
       // What was measured
       const facts = [
         ["Changed area", o && o.area_m2 != null ? `${(o.area_m2 / 10000).toFixed(2)} ha` : "–"],
-        [`Change vs. reference (${src.unit || "value"})`, o && o.magnitude != null ? (o.magnitude > 0 ? "+" : "") + o.magnitude.toFixed(2) : "–", true],
+        [src.unit === "NDMI" ? "Change vs. reference (NDMI)" : `Change${src.unit ? ` (${src.unit})` : ""}`, o && o.magnitude != null ? (o.magnitude > 0 ? "+" : "") + o.magnitude.toFixed(2) : "–", true],
         ["Data age", fmtHours(e.data_age_h)],
         ["p (peacetime)", e.p != null ? e.p.toPrecision(2) : "–"],
         ["Score", e.score != null ? e.score.toFixed(2) : "–"],

@@ -204,6 +204,17 @@ and each session writes only under its own.
 
 ### Janne
 
+- The seeds follow any demo line (Petri's switch to Fingrid's two 110 kV lines, #44): each case is
+  keyed by its place on the original 131-span line and mapped onto the loaded spans in order; the seed
+  decisions find their events by what they are (the hybrid case for a visit, the one whose declaration
+  was narrower), not by span id. Checked on a throwaway database with 103 + 64 spans named S-HN-001 and
+  S-NR-001: all 12 cases land, the crew and the image go to the right ones, the two reports attach, the
+  ledger verifies. The reasoning names the engine's sources (each clear Sentinel-2 scene, each radar
+  pass, the strip beside, the monthly mosaic score) with their own units instead of calling every
+  Sentinel-2 number NDMI. Janne's stack ran the whole chain on the old line with his own CDSE account:
+  60 real events (55 explained, 4 unexplained in the maintenance queue, 1 unchecked), as on Petri's;
+  explanation rate 17% of the changed area with open data, 0% without the operator's project, 89% with
+  the simulated work list (59 events, 25.3 ha).
 - `GET /stats/explained` (contract, T32): the explanation rate by changed area and by event, as all open
   data and without the grid company's own project (Metsäkeskus purpose code 5, from
   `explainer.version`), with the simulated work list reported apart and marked; counted over the real

@@ -15,7 +15,7 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from psycopg.rows import dict_row
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
@@ -119,7 +119,8 @@ EVENT_SQL = """
     SELECT e.event_id, e.span_id, e.obs_id, e.layer, e.state, e.exp_id, x.kind AS exp_kind,
            e.explanation_rejected, e.p, e.score, e.queue, e.level, e.recommended_action,
            e.action_costs, e.wait_free_until, e.wait_delay_h, e.created_at, e.simulated,
-           s.criticality, s.criticality_simulated,
+           e.first_seen_at, e.last_pass_at, e.passes_agreeing,
+           s.criticality, s.criticality_simulated, s.next_free_pass_at, s.next_free_pass_mission,
            o.source AS obs_source, o.t_end AS obs_t_end, o.magnitude, o.area_m2,
            round((extract(epoch FROM now() - o.t_end) / 3600)::numeric, 1) AS data_age_h,
            la.action AS latest_action, la.set_by AS latest_action_by, la.set_at AS latest_action_at
@@ -184,7 +185,11 @@ QUEUE_ORDER = {
 
 
 def queue_list(name: str) -> list[dict]:
-    rows = query(EVENT_SQL + f" WHERE e.queue = %(queue)s ORDER BY {QUEUE_ORDER[name]}", {"queue": name})
+    # A finding a person dismissed ("nothing there") leaves the queue; it stays in /events and the log.
+    rows = query(
+        EVENT_SQL + f" WHERE e.queue = %(queue)s AND la.action IS DISTINCT FROM 'dismiss' ORDER BY {QUEUE_ORDER[name]}",
+        {"queue": name},
+    )
     return [event_json(r) for r in rows]
 
 
@@ -267,6 +272,18 @@ def event_detail(event_id: int) -> dict:
         {"id": event_id},
     )
 
+    # What every source last said about this span, so the reasoning shows whether a second source
+    # (the radar) agrees with the one that raised the event.
+    sources = query(
+        """
+        SELECT DISTINCT ON (source) obs_id, layer, source, t_start, t_end, magnitude, area_m2, simulated,
+               round((extract(epoch FROM now() - t_end) / 3600)::numeric, 1) AS data_age_h
+        FROM observation WHERE span_id = %(span)s
+        ORDER BY source, t_end DESC, obs_id DESC
+        """,
+        {"span": event["span_id"]},
+    )
+
     # The before and after images (decision T36): metadata here, the PNG from its own address, so the
     # reasoning stays light. Corners run top-left, top-right, bottom-right, bottom-left, as MapLibre's
     # image source wants them, each transformed from the EPSG:3067 footprint.
@@ -315,6 +332,7 @@ def event_detail(event_id: int) -> dict:
         "explainers": [{k: json_value(v) for k, v in x.items()} for x in explainers],
         "field_reports": [{k: json_value(v) for k, v in r.items()} for r in reports],
         "actions": [{k: json_value(v) for k, v in r.items()} for r in actions],
+        "sources": [{k: json_value(v) for k, v in r.items()} for r in sources],
         "images": [
             {**{k: json_value(v) for k, v in r.items()},
              "url": f"/events/{event_id}/image/{r['kind']}/{r['role']}.png"}
@@ -325,9 +343,16 @@ def event_detail(event_id: int) -> dict:
 
 
 class ActionIn(BaseModel):
-    action: Literal["route", "order_image", "dispatch", "wait_free"]
+    action: Literal["route", "order_image", "dispatch", "wait_free", "dismiss"]
     set_by: str = Field(min_length=1, max_length=80, pattern=r"\S")
     reason: str | None = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def dismissal_has_a_reason(self) -> "ActionIn":
+        # Decision T38: "nothing there" is always said with why; the false alarm rate is counted from these.
+        if self.action == "dismiss" and not (self.reason or "").strip():
+            raise ValueError("a dismissal needs a reason")
+        return self
 
 
 @app.post("/events/{event_id}/action", status_code=201)
@@ -356,6 +381,8 @@ def post_action(event_id: int, body: ActionIn) -> dict:
                 seq = conn.execute(
                     "SELECT seq FROM ledger WHERE kind = 'action' AND ref_id = %(r)s", {"r": str(row["action_id"])}
                 ).fetchone()
+    except psycopg.errors.CheckViolation:
+        raise HTTPException(status_code=422, detail="the action is outside the contract") from None
     except psycopg.OperationalError:
         raise HTTPException(status_code=503, detail="database unavailable") from None
     return {**{k: json_value(v) for k, v in row.items()}, "ledger_seq": seq["seq"] if seq else None}

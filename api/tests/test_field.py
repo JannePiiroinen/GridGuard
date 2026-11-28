@@ -57,6 +57,14 @@ def test_action_accepts_the_contract_actions(action):
     assert ActionIn(action=action, set_by="planner").action == action
 
 
+def test_dismissal_needs_a_reason():
+    with pytest.raises(ValidationError):
+        ActionIn(action="dismiss", set_by="planner")
+    with pytest.raises(ValidationError):
+        ActionIn(action="dismiss", set_by="planner", reason="   ")
+    assert ActionIn(action="dismiss", set_by="planner", reason="Snow on the clearing").action == "dismiss"
+
+
 @pytest.mark.parametrize("body", [
     {"action": "ignore", "set_by": "planner"},
     {"action": "dispatch", "set_by": ""},

@@ -110,7 +110,7 @@
     const API_URL = (window.GRIDGUARD_CONFIG && window.GRIDGUARD_CONFIG.apiUrl) || "http://localhost:8000";
     const COLORS = { unexplained: "#d4121e", explained: "#009996", unchecked: "#5d717b", none: "#aebac2", hover: "#3d5560" };
     const ACTION_TEXT = { wait_free: "Wait for free look", image: "Order image", visit: "Send crew" };
-    const DONE_TEXT = { wait_free: "Waiting for free look", order_image: "Image ordered", route: "On a route", dispatch: "Crew sent" };
+    const DONE_TEXT = { wait_free: "Waiting for free look", order_image: "Image ordered", route: "On a route", dispatch: "Crew sent", dismiss: "Dismissed" };
 
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
@@ -195,6 +195,7 @@
         ["Explained", n.explained, "explained"],
         ["Unexplained", n.unexplained, "unexplained"],
         ["Unchecked", n.unchecked, "unchecked"],
+        ["Dismissed: nothing there", [...latest.values()].filter((e) => e.latest_action === "dismiss").length, ""],
       ];
       $("funnel").innerHTML = rows.map(([label, count, cls]) =>
         `<div class="${cls}" style="--w:${(count / total) * 100}%"><span>${label}</span><b class="mono">${count}</b></div>`
@@ -222,6 +223,7 @@
           <span>${esc(e.reason)}</span>
           <span class="card-meta">
             ${e.recommended_action ? `<span class="pill">${esc(ACTION_TEXT[e.recommended_action] || e.recommended_action)} · ${fmtEur(e.price_eur)}</span>` : ""}
+            ${freePill(e)}${fasterPill(e)}
             <span class="pill">Data age ${fmtHours(e.data_age_h)}</span>
             ${e.latest_action ? `<span class="pill decided">${esc(DONE_TEXT[e.latest_action] || e.latest_action)} · ${esc(e.latest_action_by)}</span>` : ""}
             ${e.area_m2 != null ? `<span class="pill">${(e.area_m2 / 10000).toFixed(2)} ha</span>` : ""}
@@ -229,6 +231,25 @@
         </button>`).join("");
       box.querySelectorAll(".card").forEach((card) =>
         card.addEventListener("click", () => onPick(card.dataset.span, card)));
+    }
+
+    const shortTime = (iso) => new Date(iso).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    // When the next free satellite pass comes and how many hours until its result is known (decision T40).
+    function freePill(e) {
+      const free = (e.action_costs || {}).wait_free;
+      if (!e.next_free_pass_at && !free) return "";
+      const when = e.next_free_pass_at ? `${esc(e.next_free_pass_mission || "")} ${shortTime(e.next_free_pass_at)}` : "";
+      const known = free && free.delay_h != null ? `result in ${fmtHours(free.delay_h)}` : "";
+      return `<span class="pill">Next free pass ${when}${when && known ? " · " : ""}${known}</span>`;
+    }
+    // Beside it, the fastest paid check with its price.
+    function fasterPill(e) {
+      const c = e.action_costs || {};
+      const paid = [["image", "Image"], ["visit", "Crew"]].filter(([k]) => c[k] && c[k].delay_h != null)
+        .sort((a, b) => c[a[0]].delay_h - c[b[0]].delay_h)[0];
+      if (!paid) return "";
+      const [k, name] = paid;
+      return `<span class="pill">Faster: ${name} ${fmtEur(c[k].eur)} · ${fmtHours(c[k].delay_h)}</span>`;
     }
 
     function spanPopup(p) {

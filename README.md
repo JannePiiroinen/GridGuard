@@ -127,6 +127,13 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers row-state)
    ```
 
+   Every pass after that, the site watch compares each span's persistent metal with its accepted state (the summer, or
+   the 30 days after a person's decision on the finding), so a site that grows is raised again:
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers row-watch)
+   ```
+
    Each span's next free Sentinel-1 pass comes from ESA's published acquisition plans
    (`GG_S1_PLANS_PAGE` in `.env`, no key):
 

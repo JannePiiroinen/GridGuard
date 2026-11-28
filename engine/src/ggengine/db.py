@@ -381,6 +381,22 @@ def retire_unconfirmed(conn: psycopg.Connection, span_ids: list[str], old_source
     return sorted(r[0] for r in rows)
 
 
+def retire_layer(conn: psycopg.Connection, layer: str, keep: set[str]) -> list[str]:
+    """Takes out of every queue the engine's unexplained events of `layer` whose span this run no longer raises
+    (kept, never deleted; the change is in the ledger). Returns the spans taken out."""
+    rows = conn.execute(
+        """
+        UPDATE event SET queue = 'none', recommended_action = NULL, action_costs = NULL,
+                         wait_free_until = NULL, wait_delay_h = NULL
+        WHERE layer = %s AND NOT simulated AND state = 'unexplained' AND queue <> 'none' AND NOT (span_id = ANY(%s))
+        RETURNING span_id
+        """,
+        (layer, sorted(keep)),
+    ).fetchall()
+    conn.commit()
+    return sorted(r[0] for r in rows)
+
+
 def read_watches(conn: psycopg.Connection, source: str) -> dict:
     """{span_id: Watch} from each span's newest real observation of a per-pass radar summary (overpass.py):
     an alarm spans t_start (the pass that began it) to t_end (the newest pass), magnitude the passes that agree."""

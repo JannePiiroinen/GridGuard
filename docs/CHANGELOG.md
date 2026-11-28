@@ -359,6 +359,22 @@ and each session writes only under its own.
   S-HN-074 (felling wider than declared beside the corridor); each with the true colour, the change, false colour,
   the best scene, the radar and the orthophoto. 157 tests.
 
+- **The site watch: every pass against the accepted state** (`gg-layers row-watch`, `rowstate.py`, on Petri's
+  question how GridGuard reacts when something at a known site changes). On every Sentinel-1 pass of the year, each
+  orbit on its own: corridor pixels 6 dB or more above the line's corridor median of that pass, towers (25 m) and
+  field parcels left out; a pixel is metal when bright on 3 of its latest 4 passes (a speckle flash is one pass, a
+  container stays); the span's metal count is compared with its accepted state: the summer, or the 30 days after a
+  person's latest decision on the span's right-of-way finding. Growth of 3 or more pixels (300 m2) at the newest pass
+  of two orbits raises the site again, with the first pass of the growth, the newest pass and the passes that agree.
+  On Fingrid's lines (six orbits, 2026): the scrap yard S-HN-068 stays at its summer count on every orbit (moving
+  containers within the yard raise nothing); grown since the summer: S-HN-012 (farm yard, since 1.9., 18 passes),
+  S-HN-103 (gravel pit, since 13.9., 15), S-NR-041 (earthworks and storage, since 1.9., 38, three orbits), S-NR-045
+  (since 2.10., 12). Measured on the way: without the field parcels left out, ploughed fields turned bright in the
+  autumn and raised 10 spans; their 3 events from that first run stay in the database out of every queue (events are
+  never deleted), and every run now writes a fresh row for every span. A summer accepted state compared with the
+  autumn can still carry leaf-off and wet soil; a person's decision gives a closer accepted state. Fingrid's lines
+  now: 6 for a person. 159 tests.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

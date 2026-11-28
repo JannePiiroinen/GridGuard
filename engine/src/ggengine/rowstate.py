@@ -93,3 +93,49 @@ def rarity(shares: list[float], share: float) -> float:
     if not shares:
         return 1.0
     return sum(1 for s in shares if s >= share) / len(shares)
+
+
+# Watching a known site every pass (the site watch). The summer's metal count says what is there; a person accepts it
+# (or the summer stands for it); every free pass after that is compared with that accepted state.
+WATCH_SOURCE = "sentinel-1-grd:row-metal-watch"
+PERSIST_WINDOW = 4  # the latest passes of one orbit a pixel is judged over
+PERSIST_NEED = 3  # of them bright for the pixel to be metal, not speckle
+MIN_NEW_PX = 3  # persistent metal pixels more than the accepted state (300 m2 at 10 m) to raise the site again
+MIN_WATCH_ORBITS = 2  # orbits that must see the growth at their newest pass
+
+
+def bright_stack(vv: np.ndarray, corridor: np.ndarray, reference_db: np.ndarray) -> np.ndarray:
+    """[passes, h, w] bool: corridor pixels BRIGHT_DB or more above the line's corridor median of the same pass
+    (`reference_db`, one value a pass); NaN is never bright."""
+    with np.errstate(invalid="ignore"):
+        return corridor[None] & np.isfinite(vv) & (vv - reference_db[:, None, None] >= BRIGHT_DB)
+
+
+def persistent(bright: np.ndarray, valid: np.ndarray, window: int = PERSIST_WINDOW,
+               need: int = PERSIST_NEED) -> np.ndarray:
+    """[passes, h, w] bool: a pixel is metal at a pass when it was bright on at least `need` of its latest `window`
+    passes that had data (this one included). A speckle flash is one pass; a container stays."""
+    out = np.zeros_like(bright)
+    for i in range(bright.shape[0]):
+        lo = max(0, i - window + 1)
+        out[i] = (bright[lo:i + 1].sum(axis=0) >= need) & valid[i]
+    return out
+
+
+@dataclass(frozen=True)
+class Watch:
+    span_id: str
+    accepted_px: float  # persistent metal in the accepted state (the median over its passes), per orbit averaged
+    newest_px: float  # at the newest pass, averaged over the orbits that saw it
+    orbits_grown: int  # orbits whose newest count is at least MIN_NEW_PX above their accepted state
+    since: object | None  # the first pass of the current growth (all orbits), or None
+    passes: int  # passes since then at which the growth held
+
+    @property
+    def raised(self) -> bool:
+        return self.orbits_grown >= MIN_WATCH_ORBITS
+
+
+def orbit_growth(counts: list[int], accepted: float, min_new: int = MIN_NEW_PX) -> list[bool]:
+    """Per pass of one orbit: whether its persistent metal count is at least min_new above the accepted state."""
+    return [c - accepted >= min_new for c in counts]

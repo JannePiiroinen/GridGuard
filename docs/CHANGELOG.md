@@ -202,6 +202,20 @@ and each session writes only under its own.
   declared, S-084 raised by the radar on 7.11.), 1 unchecked (the lake); 9.1 per 100 km a year with the simulated
   work list. A rerun writes nothing; `ledger_verify()` checked 458 links, none bad. 131 tests.
 
+### Janne
+
+- Continuous monitoring in the control room (T38, T40, T41; Petri's list of 28.11. morning, built to
+  #32's contract): each event shows when the change was first seen, the latest free pass, how many
+  passes agree and the span's next free pass; each queue card the next free pass with when its result
+  is known, beside it the fastest paid check with its price. The reasoning lists every source's latest
+  word on the span, so a second source (the radar) shows whether it agrees. A person may dismiss a
+  finding ("nothing there"), always with a reason (refused without one by the API and the database):
+  it leaves the queues, stays in the log and the funnel counts it. The drone is an option marked as a
+  concept that does not fly. The comparison names the four new image kinds and shows images smoothed,
+  with "Show pixels" for the 10 m grid as it is (Petri's suggestion). Checked over CDP: all views
+  render, the slider moves and syncs, a dismissal without a reason is refused and with one the event
+  leaves the maintenance queue. 32 API unit tests.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

@@ -84,6 +84,13 @@
 
     .ledger { margin: 0; font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); word-break: break-all; }
     .box.full { flex: 1 1 100%; }
+    h3.minor { margin: 4px 0 0; font-size: 12px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); }
+    .sources { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .sources li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg); }
+    .sources .agree { font-weight: 700; color: var(--unexplained); }
+    .sources .quiet { font-weight: 700; color: var(--explained-text); }
+    .option.concept { border-style: dashed; }
+    .option.dismiss .act button { border-color: var(--text); }
     .compare-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
     .kinds { display: flex; gap: 6px; }
     .kinds button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
@@ -130,7 +137,10 @@
       <section class="box full">
         <div class="compare-head">
           <h2>Before and after</h2>
-          <div class="kinds" id="kinds" role="group" aria-label="Image"></div>
+          <div class="kinds">
+            <div class="kinds" id="kinds" role="group" aria-label="Image"></div>
+            <button type="button" id="pixels" aria-pressed="false" title="Show each 10 m pixel as it is">Show pixels</button>
+          </div>
         </div>
         <div class="compare" id="compare">
           <div class="cmp-map" id="map-before"></div>
@@ -163,6 +173,8 @@
       <section class="box wide">
         <h2>What was measured</h2>
         <div class="facts" id="facts"></div>
+        <h3 class="minor">Every source on this span</h3>
+        <ul class="sources" id="sources"></ul>
         <p class="note" id="measure-note"></p>
       </section>
     </div>
@@ -222,7 +234,8 @@
     function sourceName(source) {
       const s = String(source || "");
       if (s.startsWith("sentinel-2") || s.startsWith("sentinel2")) return { name: "Sentinel-2 summer moisture index (NDMI)", unit: "NDMI", mission: "Sentinel-2" };
-      if (s.startsWith("sentinel-1") || s.startsWith("sentinel1")) return { name: "Sentinel-1 monthly mosaic (VH)", unit: "dB", mission: "Sentinel-1" };
+      if (s.startsWith("sentinel1_mosaic")) return { name: "Sentinel-1 monthly mosaic (VH)", unit: "dB", mission: "Sentinel-1" };
+      if (s.startsWith("sentinel-1") || s.startsWith("sentinel1")) return { name: "Sentinel-1 radar, per pass", unit: "σ", mission: "Sentinel-1" };
       return { name: s, unit: "", mission: s };
     }
 
@@ -268,11 +281,26 @@
         ["Readiness level", e.level],
         ["Criticality", `${s.criticality}`],
         ["Voltage", `${s.voltage_kv} kV`],
+        ["First seen", e.first_seen_at ? fmtTime(e.first_seen_at) : "–"],
+        ["Latest free pass", e.last_pass_at ? fmtTime(e.last_pass_at) : "–"],
+        ["Passes agreeing", e.passes_agreeing != null ? `${e.passes_agreeing}` : "–"],
+        ["Next free pass", s.next_free_pass_at ? `${s.next_free_pass_mission || ""} ${fmtTime(s.next_free_pass_at)}` : "–"],
       ];
       $("facts").innerHTML = facts.map(([label, value, hot]) =>
         `<div class="fact${hot ? " hot" : ""}"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join("");
       $("measure-note").innerHTML = (e.state === "unchecked" ? "<b>These values were measured under conditions that disturb the check, so they are not counted as a change.</b> " : "")
         + `The change is measured in the span's corridor against its own reference strip beside it, so a change of the whole area cancels out. Criticality is the operator's weight${sim(s.criticality_simulated)}.`;
+
+      // Every source's latest word on the span: does a second source agree?
+      const raised = o ? o.source : null;
+      $("sources").innerHTML = (d.sources || []).map((x) => {
+        const sx = sourceName(x.source);
+        const changed = x.area_m2 > 0 || (x.magnitude != null && Math.abs(x.magnitude) >= (sx.unit === "NDMI" ? 0.12 : 2));
+        const verdict = x.source === raised ? '<span class="agree">raised the event</span>'
+          : changed ? '<span class="agree">also sees a change</span>' : '<span class="quiet">sees no change</span>';
+        const mag = x.magnitude != null ? `${x.magnitude > 0 ? "+" : ""}${Number(x.magnitude).toFixed(2)} ${sx.unit}` : "";
+        return `<li><b>${esc(sx.name)}</b>${verdict}<span class="muted">${esc(mag)}${x.area_m2 ? ` · ${(x.area_m2 / 10000).toFixed(2)} ha` : ""} · ${fmtDate(x.t_end)} · data age ${fmtHours(x.data_age_h)}</span>${sim(x.simulated)}</li>`;
+      }).join("") || '<li class="muted">No observation on this span.</li>';
 
       // Why
       const why = [];
@@ -341,7 +369,7 @@
     // ---- Options and the person's decision ----
     const ACTION_DONE = {
       wait_free: "Waiting for the free look", order_image: "Image ordered",
-      route: "Added to a planned route", dispatch: "Crew sent",
+      route: "Added to a planned route", dispatch: "Crew sent", dismiss: "Dismissed: nothing there",
     };
     const BUTTONS = {
       wait_free: [["wait_free", "Wait for the free look"]],
@@ -360,7 +388,8 @@
       $("options").innerHTML = ACTIONS.map(([key, label, sub]) => {
         const c = costs[key];
         const recommended = e.recommended_action === key;
-        const delay = c && c.delay_h != null ? `known in ${fmtHours(c.delay_h)}` : "";
+        let delay = c && c.delay_h != null ? `known in ${fmtHours(c.delay_h)}` : "";
+        if (key === "wait_free" && s.next_free_pass_at) delay = `next pass ${esc(s.next_free_pass_mission || "")} ${fmtTime(s.next_free_pass_at)}, ${delay}`;
         const buttons = BUTTONS[key].map(([action, text]) => `<button type="button" data-action="${action}">${text}</button>`).join("");
         return `<div class="option${recommended ? " recommended" : ""}">
           ${recommended ? '<span class="rec">Recommended</span>' : ""}
@@ -368,6 +397,17 @@
           <span class="sub">${delay}${delay ? " · " : ""}${sub}</span>
           <div class="act">${buttons}</div></div>`;
       }).join("");
+      // Next to the paid options: a person may say there is nothing there (always with why, counted as a
+      // false alarm, decision T38), and the drone as a concept that does not fly this weekend.
+      $("options").innerHTML += `<div class="option dismiss">
+          <b>Nothing there</b><span class="price">0 €</span>
+          <span class="sub">Dismiss with a reason. It leaves the queue, stays in the log and is counted as a false alarm.</span>
+          <div class="act"><button type="button" data-action="dismiss">Dismiss: nothing there</button></div></div>
+        <div class="option concept">
+          <span class="rec">Concept</span>
+          <b>Fly a drone</b><span class="price">≈ 200 €</span>
+          <span class="sub">Estimate. A person approves every flight; no drone flies this weekend.</span>
+          <div class="act"><button type="button" disabled aria-disabled="true">Not available in the demo</button></div></div>`;
       $("options").querySelectorAll("button[data-action]").forEach((b) =>
         b.addEventListener("click", () => decide(b.dataset.action)));
 
@@ -396,6 +436,12 @@
         $("decided-by").focus();
         return;
       }
+      if (action === "dismiss" && !$("decided-why").value.trim()) {
+        err.textContent = "Write why there is nothing there: a dismissal is always logged with its reason.";
+        err.hidden = false;
+        $("decided-why").focus();
+        return;
+      }
       err.hidden = true;
       try { localStorage.setItem("gg.planner", by); } catch {}
       const buttons = $("options").querySelectorAll("button");
@@ -419,12 +465,17 @@
 
     // ---- The small map: span, corridor, reference strip, change, explainers ----
     // ---- Before and after: two maps, the after one clipped at a line the person drags ----
-    const KIND_NAME = { true_colour: "True colour", radar_vh: "Radar (VH)" };
+    const KIND_NAME = {
+      true_colour: "True colour", radar_vh: "Radar (VH)", change: "Change", false_colour: "False colour (SWIR)",
+      scene_true_colour: "Best clear scene", orthophoto: "Aerial photo (MML)",
+    };
+    const KIND_ORDER = ["true_colour", "scene_true_colour", "false_colour", "change", "radar_vh", "orthophoto"];
+    let showPixels = false;
     let compareMaps = null;
 
     function drawCompare(d) {
       if (!d.images || !d.images.length) return;
-      const kinds = [...new Set(d.images.map((i) => i.kind))];
+      const kinds = [...new Set(d.images.map((i) => i.kind))].sort((a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b));
       $("compare-row").hidden = false;
       $("kinds").innerHTML = kinds.length > 1 ? kinds.map((k, i) =>
         `<button type="button" data-kind="${k}" aria-pressed="${i === 0}">${esc(KIND_NAME[k] || k)}</button>`).join("") : "";
@@ -434,6 +485,11 @@
       }));
       showKind(d, kinds[0]);
       wireHandle();
+      $("pixels").onclick = () => {
+        showPixels = !showPixels;
+        $("pixels").setAttribute("aria-pressed", String(showPixels));
+        for (const m of compareMaps || []) m.setPaintProperty("image", "raster-resampling", showPixels ? "nearest" : "linear");
+      };
     }
 
     function compareStyle(img) {
@@ -448,7 +504,7 @@
         },
         layers: [
           { id: "bg", type: "background", paint: { "background-color": "#eaeef1" } },
-          { id: "image", type: "raster", source: "image", paint: { "raster-resampling": "nearest", "raster-fade-duration": 0 } },
+          { id: "image", type: "raster", source: "image", paint: { "raster-resampling": showPixels ? "nearest" : "linear", "raster-fade-duration": 0 } },
           { id: "corridor", type: "line", source: "corridor", paint: { "line-color": "#ffffff", "line-width": 1.5, "line-opacity": 0.8 } },
           { id: "change", type: "line", source: "change", paint: { "line-color": "#d4121e", "line-width": 2.5, "line-dasharray": [2, 1.5] } },
           { id: "span", type: "line", source: "span", paint: { "line-color": "#ffffff", "line-width": 2 } },
@@ -483,6 +539,7 @@
       $("label-before").textContent = `Before · ${period(before)}`;
       $("label-after").textContent = `After · ${period(after)}`;
       $("compare-note").innerHTML = `${esc(KIND_NAME[kind] || kind)}, ${esc(after.width_px)} × ${esc(after.height_px)} pixels. `
+        + `${showPixels ? "Each 10 m pixel shown as it is." : "Smoothed for viewing; \"Show pixels\" shows each 10 m pixel as it is."} `
         + `The red dashed line is the observed change, white the span and its corridor. Source: <span class="mono">${esc(after.source)}</span>. `
         + `${esc(after.attribution)}${sim(before.simulated || after.simulated)}`;
       setSplit(lastSplit);

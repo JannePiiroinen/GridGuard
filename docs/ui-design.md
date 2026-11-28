@@ -69,6 +69,10 @@ The base map is CARTO's light Positron style; isolated, a plain pale ground.
 - The request text for the crew is composed from a fixed template and the event's fields; no
   language model writes it.
 - At the bottom: the ledger head that covers the event.
+- Continuous monitoring (decision T40): when the change was first seen, the latest free pass, how many
+  passes agree, the next free pass and when its result is known; every source's latest word on the
+  span. "Nothing there" dismisses a finding with a required reason and is counted as a false alarm
+  (T38); the drone is shown as a concept.
 - The decision: the person writes their name (and why, if they want), then picks wait for the free
   look, order the image, add to a planned route or send a crew now. The latest decision shows on top
   with its ledger number; earlier ones stay listed. A dispatch or a route puts the task on the phone.

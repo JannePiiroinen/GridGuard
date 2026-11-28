@@ -1,3 +1,4 @@
+import pytest
 import os
 
 os.environ.setdefault("DATABASE_URL", "postgresql://unused@localhost/unused")
@@ -68,3 +69,13 @@ def test_cost_sends_a_crew_when_the_image_does_not_pay():
     m = cost_model(18, image_eur=900, visit_eur=650, q=0.7)
     assert not m["image_first"] and m["per_finding_eur"] == 650
     assert m["per_100km_year_eur"] == 18 * 650
+
+
+def test_cost_funnel_shares_take_the_cost_down_and_are_checked():
+    worst = cost_model(18, 900, 650, 0.7)
+    funnel = cost_model(18, 900, 650, 0.7, desk_share=0.5, wait_free_share=0.2, route_share=0.2, route_eur=150)
+    assert funnel["paid_share"] == 0.1
+    assert funnel["per_finding_eur"] == round(0.2 * 150 + 0.1 * 650, 2)
+    assert funnel["per_km_year_eur"] < worst["per_km_year_eur"] == funnel["worst_case_per_km_year_eur"]
+    with pytest.raises(ValueError):
+        cost_model(18, 900, 650, 0.7, desk_share=0.8, route_share=0.3)

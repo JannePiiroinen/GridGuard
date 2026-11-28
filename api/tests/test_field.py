@@ -74,3 +74,16 @@ def test_dismissal_needs_a_reason():
 def test_action_needs_a_contract_action_and_a_person(body):
     with pytest.raises(ValidationError):
         ActionIn(**body)
+
+
+from app.main import ReadinessIn  # noqa: E402
+
+
+def test_readiness_needs_a_level_a_person_and_a_reason():
+    assert ReadinessIn(level="disturbance", set_by="planner", reason="Storm warning").level == "disturbance"
+    for body in ({"level": "war", "set_by": "p", "reason": "r"},
+                 {"level": "normal", "set_by": " ", "reason": "r"},
+                 {"level": "normal", "set_by": "p", "reason": "  "},
+                 {"level": "normal", "set_by": "p"}):
+        with pytest.raises(ValidationError):
+            ReadinessIn(**body)

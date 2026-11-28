@@ -232,7 +232,8 @@ autodemo as an MP4 (1920 x 1080), the stage demo's recorded fallback.
   relative orbit.
 - Weather data by Open-Meteo.com (CC BY 4.0), from ERA5-Land (Copernicus Climate Change Service): the ground
   state (frozen, wet snow, thawed) of each radar pass.
-- © OpenStreetMap contributors, ODbL: Fingrid's lines as OpenStreetMap tags them, for the whole grid's coverage.
+- © OpenStreetMap contributors, ODbL: Fingrid's lines as OpenStreetMap tags them, for the whole grid's coverage and the
+  autodemo's closing map (`web/data/grid.geojson`, simplified, under the same licence).
 - Finnish Forest Centre (Suomen metsäkeskus), forest-use declarations, CC BY 4.0: the open register that explains
   felling near the line.
 - Finnish Food Authority (Ruokavirasto), agricultural parcels, CC BY 4.0: farming explains a change on its field.

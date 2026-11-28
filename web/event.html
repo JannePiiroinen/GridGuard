@@ -105,6 +105,11 @@
     .sources .quiet { font-weight: 700; color: var(--explained-text); }
     .option.concept { border-style: dashed; }
     .option.dismiss .act button { border-color: var(--text); }
+    .option.accept { border-color: var(--text); }
+    .option.accept .act button { border-color: var(--text); font-weight: 600; }
+    .experimental { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--sim);
+      background: #fff8e6; font-size: 12px; line-height: 1.45; }
+    .experimental b { letter-spacing: 0.4px; }
     .compare-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
     .kinds { display: flex; gap: 6px; }
     .kinds button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
@@ -397,6 +402,7 @@
     const ACTION_DONE = {
       wait_free: "Waiting for the free look", order_image: "Image ordered",
       route: "Added to a planned route", dispatch: "Crew sent", dismiss: "Dismissed: nothing there",
+      accept: "No action: known site",
     };
     const BUTTONS = {
       wait_free: [["wait_free", "Wait for the free look"]],
@@ -427,6 +433,17 @@
       }).join("");
       // Next to the paid options: a person may say there is nothing there (always with why, counted as a
       // false alarm, decision T38), and the drone as a concept that does not fly this weekend.
+      // A known site (decision T56): a person accepts what is there as the site's normal. Not a false alarm; it
+      // comes back only when the change begins again after the decision (for metal in the right-of-way, the site
+      // watch's threshold, said from the service's own numbers).
+      const w = d.site_watch || {};
+      const back = e.layer === "structure" && w.min_new_m2
+        ? `Every free pass still compares it; it comes back only if at least ${esc(w.min_new_m2)} m² more metal stays, seen on ${esc(w.min_orbits)} orbits.`
+        : "Every free pass still compares it; it comes back only if the change begins again.";
+      $("options").innerHTML += `<div class="option accept">
+          <b>No action: known site</b>
+          <span class="sub">Accept what is there now as the site's normal: a known yard, store or pit. ${back} Not counted as a false alarm.</span>
+          <div class="act"><button type="button" data-action="accept">No action: known site</button></div></div>`;
       $("options").innerHTML += `<div class="option dismiss">
           <b>Nothing there</b>
           <span class="sub">Dismiss with a reason. It leaves the queue, stays in the log and is counted as a false alarm.</span>
@@ -454,7 +471,8 @@
         : "No decision yet.";
       if (e.changed_since_dismissed) {
         $("decision").className = "decision back";
-        $("decision").innerHTML = `<b>Changed since you dismissed it.</b> ${esc(latest.set_by)} dismissed it at ${fmtTime(latest.set_at)}`
+        const was = latest.action === "accept" ? "accepted it as a known site" : "dismissed it";
+        $("decision").innerHTML = `<b>Changed since ${latest.action === "accept" ? "it was accepted" : "you dismissed it"}.</b> ${esc(latest.set_by)} ${was} at ${fmtTime(latest.set_at)}`
           + `${latest.reason ? ` ("${esc(latest.reason)}")` : ""}; the change began again at ${fmtTime(e.first_seen_at)}, so it is back in the queue.`;
       }
       $("history").innerHTML = d.actions.slice(1).map((a) =>
@@ -556,8 +574,9 @@
     const KIND_NAME = {
       true_colour: "True colour", radar_vh: "Radar (VH)", change: "Change", false_colour: "False colour (SWIR)",
       scene_true_colour: "Best clear scene", orthophoto: "Aerial photo (MML)",
+      superres_sim: "Super-resolution · experimental",
     };
-    const KIND_ORDER = ["true_colour", "scene_true_colour", "false_colour", "change", "radar_vh", "orthophoto"];
+    const KIND_ORDER = ["true_colour", "scene_true_colour", "false_colour", "change", "radar_vh", "superres_sim", "orthophoto"];
     let showPixels = false;
     let compareMaps = null;
 
@@ -636,6 +655,18 @@
         $("label-after").textContent = `After · ${period(after)}`;
       }
       window.gridguardCompare = compareMaps;
+      if (kind === "superres_sim") {
+        $("label-before").textContent = `Super-resolution · EXPERIMENTAL · SIMULATED · ${period(one)}`;
+        $("compare-note").innerHTML = `Super-resolution, ${esc(one.width_px)} × ${esc(one.height_px)} pixels of 2.5 m.${sim(true)}`
+          + `<span class="experimental" style="display:block"><b>EXPERIMENTAL.</b> What a super-resolution model such as SEN2SR`
+          + ` makes of free Sentinel-2. No model ran here: the clearest scene is interpolated to 2.5 m pixels, because the`
+          + ` team's test of 27.11. against MML's aerial photo found such models no closer to the ground than this, with`
+          + ` invented edges. The result is open to interpretation and is never a basis for a decision alone; where free`
+          + ` data leaves a question, a sharper image is bought instead.</span>`
+          + ` Source: <span class="mono">${esc(one.source)}</span>. ${esc(one.attribution)}`;
+        if (single) $("map-before").style.clipPath = ""; else setSplit(lastSplit);
+        return;
+      }
       $("compare-note").innerHTML = `${esc(KIND_NAME[kind] || kind)}, ${esc(one.width_px)} × ${esc(one.height_px)} pixels. `
         + `${showPixels ? "Each 10 m pixel shown as it is." : "Smoothed for viewing; \"Show pixels\" shows each 10 m pixel as it is."} `
         + `The red dashed line is the observed change, white the span and its corridor. Source: <span class="mono">${esc(one.source)}</span>. `

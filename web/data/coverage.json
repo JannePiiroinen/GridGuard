@@ -1,0 +1,12 @@
+{
+ "what": "How often a free Sentinel-1 pass covers Fingrid's grid, from ESA's published acquisition plans",
+ "measured_at": "2026-11-28T07:50+00:00",
+ "window_days": 19.5,
+ "grid_km": 10767.4,
+ "gap_h_median": 23.9,
+ "gap_h_mean": 39.2,
+ "gap_h_p95": 109.0,
+ "gap_h_max": 156.7,
+ "grid_source": "Fingrid's lines as OpenStreetMap tags them (110, 220 and 400 kV); Fingrid reports about 14,000-15,000 km",
+ "attribution": "\u00a9 OpenStreetMap contributors (ODbL); acquisition plans published by ESA"
+}

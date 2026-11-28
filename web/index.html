@@ -101,7 +101,7 @@
       <div class="brand-text">GridGuard<span class="gg-version" data-gg-version></span></div>
     </div>
     <div class="muted" id="line-summary">Loading the line…</div>
-    <button class="ad-play" id="autodemo-play" type="button" title="Walk the funnel by itself in about two minutes. Read-only. ← → step, Space pause, Esc stop"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.2 L13.5 8 L4 13.8 Z" fill="currentColor"/></svg>Play demo</button>
+    <button class="ad-play" id="autodemo-play" type="button" title="Walk the funnel by itself in under three minutes. Read-only. ← → step, Space pause, Esc stop"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.2 L13.5 8 L4 13.8 Z" fill="currentColor"/></svg>Play demo</button>
     <span class="chip" title="Hours since the newest observation ended">Data age <b class="mono" id="data-age">–</b></span>
     <button class="chip chip-btn" id="readiness" type="button" aria-haspopup="dialog" title="Set by a person, never inferred">Readiness <b id="readiness-level">–</b></button>
     <span class="chip" id="pending" hidden title="Field tasks sent out and still waiting for a report">Field tasks <b class="num" id="pending-n">0</b></span>
@@ -170,7 +170,7 @@
     const API_URL = (window.GRIDGUARD_CONFIG && window.GRIDGUARD_CONFIG.apiUrl) || "http://localhost:8000";
     const COLORS = { unexplained: "#d4121e", explained: "#009996", unchecked: "#5d717b", none: "#aebac2", hover: "#3d5560" };
     const ACTION_TEXT = { wait_free: "Wait for free look", image: "Order image", visit: "Send crew" };
-    const DONE_TEXT = { wait_free: "Waiting for free look", order_image: "Image ordered", route: "On a route", dispatch: "Crew sent", dismiss: "Dismissed" };
+    const DONE_TEXT = { wait_free: "Waiting for free look", order_image: "Image ordered", route: "On a route", dispatch: "Crew sent", dismiss: "Dismissed", accept: "Known site" };
 
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
@@ -259,6 +259,7 @@
         [retired ? `Unexplained<small>${queued} in a queue · ${retired} no longer raised</small>` : "Unexplained", n.unexplained, "unexplained"],
         ["Unchecked", n.unchecked, "unchecked"],
         ["Dismissed: nothing there", [...latest.values()].filter((e) => e.latest_action === "dismiss" && !e.changed_since_dismissed).length, ""],
+        ["Known sites: no action", [...latest.values()].filter((e) => e.latest_action === "accept" && !e.changed_since_dismissed).length, ""],
       ];
       $("funnel").innerHTML = rows.map(([label, count, cls]) =>
         `<div class="${cls}" style="--w:${(count / total) * 100}%"><span>${label}</span><b class="mono">${count}</b></div>`
@@ -285,7 +286,7 @@
             <b class="mono">${esc(e.span_id)}</b>
             ${e.simulated ? '<span class="sim">SIMULATED</span>' : ""}
           </span>
-          ${e.changed_since_dismissed ? `<span class="pill back">Changed since you dismissed it</span>` : ""}
+          ${e.changed_since_dismissed ? `<span class="pill back">${e.latest_action === "accept" ? "Changed since it was accepted" : "Changed since you dismissed it"}</span>` : ""}
           <span>${esc(e.reason)}</span>
           <span class="card-meta">
             ${e.recommended_action ? `<span class="pill">${esc(ACTION_TEXT[e.recommended_action] || e.recommended_action)}</span>` : ""}

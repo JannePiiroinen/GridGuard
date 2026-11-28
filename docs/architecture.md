@@ -192,12 +192,12 @@ the line's code in the id (`S-HN-001`, `T-NR-065`, decision T43).
 | `observation` | obs_id, span_id, layer (`terrain`, `structure`, `signal`, `grid`), source, t_start, t_end, magnitude, area_m2, geom, simulated |
 | `explainer` | exp_id, kind (`forest_use_declaration`, `completion_declaration`, `field_parcel`, `building_permit`, `soil_extraction`, `peat_production`, `road_work`, `weather`, `lightning`, `planned_outage`, `radd`, `operator_worklist`), geom, valid_from, valid_to, source, version, simulated |
 | `event` | event_id, span_id, obs_id, layer (`terrain` a change; `structure` from 28.11. the state of the operator's right-of-way, P-17), state (`explained`, `unexplained`, `unchecked`), exp_id, explanation_rejected (list of `wider_than_declared`, `before_declaration`, `different_kind`; empty when none), p, score, queue (`maintenance`, `hybrid`, `none`), level, recommended_action (`wait_free`, `image`, `visit`), action_costs (json `{"<action>": {"eur": <price>, "delay_h": <hours until known>}}` for each of `wait_free`, `image` and `visit`; from 28.11. `image` also carries ICEYE's commercial tier (`tier`, `earliest_h`, `approval_min`, `window_h`, `delivery_h`) and a key `image_urgent` its Tactical Access tier (`eur` null, `delay_h`, `tier`, `available`), from `data/cost_params.json` `image_tiers`), wait_free_until, wait_delay_h, first_seen_at, last_pass_at, passes_agreeing (decision T40: when the change was first seen, the latest free overpass that compared the span, and how many consecutive passes agree; empty for a layer not compared per pass), created_at, simulated |
-| `event_image` | event_id, kind (`true_colour`, `radar_vh`, and from 28.11. `change` (the changed pixels and the index drop), `false_colour` (shortwave infrared), `scene_true_colour` (the best single clear scene), `orthophoto` (MML's open orthophoto)), role (`before`, `after`), source, taken_from, taken_to (the period the image is made from), bounds (the footprint), width_px, height_px, png (at most 2 MB), png_sha256 (computed by the database), attribution, created_at, simulated; one row per event, kind and role, deleted with the event; written by the engine for unexplained events so the control room compares before and after offline (decision T36); not in the ledger, the hash stands for the image |
+| `event_image` | event_id, kind (`true_colour`, `radar_vh`, and from 28.11. `change` (the changed pixels and the index drop), `false_colour` (shortwave infrared), `scene_true_colour` (the best single clear scene), `orthophoto` (MML's open orthophoto), and from 28.11. evening `superres_sim` (decision T58: the clearest scene interpolated to 2.5 m pixels, standing in for a super-resolution model such as SEN2SR, whose detail the team measured no closer to the ground than that, T28; always `simulated`, enforced by a check; `gg-superres`, `python -m ggengine.superres`)), role (`before`, `after`), source, taken_from, taken_to (the period the image is made from), bounds (the footprint), width_px, height_px, png (at most 2 MB), png_sha256 (computed by the database), attribution, created_at, simulated; one row per event, kind and role, deleted with the event; written by the engine for unexplained events so the control room compares before and after offline (decision T36); not in the ledger, the hash stands for the image |
 | `field_report` | report_id, client_id (UUID made on the phone; unique, so an offline sync never stores a report twice), event_id, tower_id, result (`confirmed`, `rejected`, `no_access`), note, geom, position_source (`tower_number`, `galileo`, `gnss`, `simulated`), position_quality (json: source, accuracy_m, osnma `verified`, `failed` or `unknown`), reported_at (device), received_at (server), simulated |
 | `cost_params` | level, visit_dedicated_eur, visit_piggyback_eur, image_eur, miss_eur, explainer_trust, capacity_maintenance, capacity_hybrid, km (one row per level) |
 | `readiness` | readiness_id, level (`normal`, `disturbance`, `exceptional`), set_by, set_at, reason |
 | `outbound` | out_id, ledger_seq, channel (`kineis`), payload_hex, sent_at, status (`queued`, `sent`, `failed`), simulated |
-| `action` | action_id, event_id, action (`route`, `order_image`, `dispatch`, `wait_free`, `dismiss`; a dismissal always has a reason, decision T38), set_by, set_at, reason, level (the readiness level it was decided under), simulated. Append-only: a changed mind is a new action, and the latest one counts |
+| `action` | action_id, event_id, action (`route`, `order_image`, `dispatch`, `wait_free`, `dismiss`; a dismissal always has a reason, decision T38; from 28.11. evening `accept`, "No action: known site", decision T56, migration 008), set_by, set_at, reason, level (the readiness level it was decided under), simulated. Append-only: a changed mind is a new action, and the latest one counts |
 | `image_order` | order_id, event_id, action_id (the `order_image` action that chains it), tier (`commercial`, `tactical_access`), provider (`iceye`), target (a point in EPSG:3067), radius_m, created_at, speedup, approve_after_s, acquire_after_s, deliver_after_s (the plan, accelerated), window_start, window_end (the imaging window as ICEYE would set it), outcome (`active`, `rejected`), rejected_reason, simulated. Append-only; the state (`created`, `active`, `rejected`, `fulfilled`) is read from the plan at the time asked, so nothing runs in the background (backlog P-18) |
 | `ledger` | seq, kind (`event`, `field_report`, `readiness`, `outbound`, `action`), ref_id, payload (json), prev_hash, hash, created_at |
 | `engine_run` | run_id, command (`gg-events`, `gg-layers row-watch`, ...), version (`scripts/gg-version` of the checkout that ran it, `unknown` when git could not tell), started_at, finished_at, simulated. One row when an engine command that writes to the database finishes; a failed run writes none (decision T46, `db/migrations/007_engine_run.sql`) |
@@ -227,8 +227,8 @@ the line's code in the id (`S-HN-001`, `T-NR-065`, decision T43).
 | `GET /queue/maintenance`, `GET /queue/hybrid` | the ordered list, each with its reason, data age, recommended action and price; `?level=` previews the list at another readiness level without changing it |
 | `GET /readiness` | the current readiness level, who set it, when and why |
 | `POST /readiness` | a person sets the level, with a reason; the change is appended to the ledger |
-| `GET /events/{id}` | the reasoning: layers, explainers and why an explanation was rejected, p, score, data age, when the change was first seen, the latest free overpass and the passes that agree, the next free overpass and when its result is known, the options with their prices and delays |
-| `POST /events/{id}/action` | `route`, `order_image`, `dispatch`, `wait_free` or `dismiss` ("nothing there", the reason required), with who and why; appended to `action` and the ledger. The false alarm rate is counted from the dismissals |
+| `GET /events/{id}` | from 28.11. evening also `site_watch`: the engine's site-watch rule (`min_new_px`, `pixel_m2`, `min_new_m2`, `min_orbits`, `persist_need`, `persist_window`, `accepted_days_after_decision`), mirrored from `engine/src/ggengine/rowstate.py` so the control room can say the threshold (T56). The reasoning: layers, explainers and why an explanation was rejected, p, score, data age, when the change was first seen, the latest free overpass and the passes that agree, the next free overpass and when its result is known, the options with their prices and delays |
+| `POST /events/{id}/action` | `route`, `order_image`, `dispatch`, `wait_free`, `dismiss` ("nothing there", the reason required) or `accept` ("No action: known site": what is there becomes the site's accepted state, T56), with who and why; appended to `action` and the ledger. The false alarm rate is counted from the dismissals only; an accepted known site is not a false alarm. A dismissed or accepted finding leaves the queue and comes back when `first_seen_at` is later than the decision (`changed_since_dismissed`, the name kept for both) |
 | `GET /tasks` | the field engineer's tasks: the events whose latest action is `route` or `dispatch`, each with only the place, the towers and what to check |
 | `POST /events/{id}/image-orders` | order a paid image through the mock adapter: `tier` (`commercial`, `tactical_access`), who and why; writes an `order_image` action and an `image_order`; Tactical Access is rejected unless the event's `action_costs.image_urgent.available` is true |
 | `GET /events/{id}/image-orders` | the event's orders, newest first, each with its state now and its timeline (`created`, `active` or `rejected`, `acquired`, `fulfilled`) |
@@ -269,7 +269,7 @@ at any moment and go on with the mouse.
   sets its whole view, so stepping back shows the same as going forward. Stop, Esc, or any click or wheel on the
   page outside the caption bar stops the demo and leaves the page as it is to explore (on an event, that event's
   own page); Play starts again from the first step.
-- **Pace.** About 8 seconds a step, the register walk and the image step longer, about two minutes in all (the
+- **Pace.** About 8 seconds a step, the register walk, the image step and the closing longer, about two and a half minutes in all (the
   stage demo's slot is about 80 seconds and has its own click path). A caption bar at the bottom shows the step's
   text, step n of N, Pause and Stop. Captions are in English.
 - **Steps**, each skipped when the stack has nothing for it:
@@ -288,20 +288,37 @@ at any moment and go on with the mouse.
   5. The top card of the queue is highlighted. "A person sees only what no one can explain: {queued} findings,
      each with its cheapest next step."
   6. That card's event opens. "{span}: {label}. First seen {first_seen_at}, {passes_agreeing} passes agree."
-  7. Look closer, calmly (about 25 seconds): MML's aerial photo first, framed 110 m on either side of the observed change so
-     what stands beside and under the line is in view on any screen; then the true-colour comparison of the same
-     window with the before and after line moving slowly across it and back; then each other kind of image for
-     about a second; then the aerial photo again. The caption changes with each part.
+  7. Look closer, calmly (about 30 seconds): MML's aerial photo first, framed 110 m on either side of the observed
+     change so what stands beside and under the line is in view on any screen; then the true-colour comparison of
+     the same window with the before and after line moving slowly across it and back; then each other kind of image
+     for about a second; then the experimental super-resolution view (T58), said as simulated and with the team's
+     measured result; then the aerial photo again. The caption changes with each part.
   8. Every free measurement on the span, side by side, with the event page's own verdict for each: "{n} free
      measurements on this span: {raised} raised it, {also} more see a change and {quiet} see none."
   9. The reasoning. "Checked against every register: {what of each register touches the span}", and why none
      explains it.
-  10. The options, one by one. "The next free look in {h} h at no cost, an ICEYE image in about {delay_h} h or a
-      crew in about {delay_h} h." Hours, never days (T40); no prices (Janne, PR 58).
-  11. Log verify runs. "Every decision is chained in a tamper-evident log: {checked} links verified."
-  12. An event with `changed_since_dismissed`, if any, opens. "Dismissed, then changed again: the site watch
+  10. A person decides: the options one by one ("The next free look in {h} h at no cost, an ICEYE image in about
+      {delay_h} h or a crew in about {delay_h} h"; hours, never days, T40; no prices, PR 58), then "No action: known
+      site", held longer: "For a site everyone knows, such as this yard, a person presses No action: known site.
+      What is there now becomes its normal: no crew, no image, and not a false alarm." (T56)
+  11. Quiet until something moves (T57): the known site the site watch raised again with the largest growth (on the
+      demo data S-NR-041) opens on its aerial photo with the new metal in red. "{span} is a known site too: its
+      summer is its accepted normal, and pass after pass it stayed quiet. From {first_seen_at}, {area} m2 more metal
+      stayed, seen on {passes} passes since." Then: "The same site does not alarm on every pass. It comes back only
+      when clearly more metal stays: at least {min_new_m2} m2 more, held on {min_orbits} orbits, as when containers or
+      wrecks are brought in." The scrapyard is never said to have crossed a threshold: it is in the queue because no
+      person has accepted it yet.
+  12. Log verify runs. "Every decision is chained in a tamper-evident log: {checked} links verified."
+  13. An event with `changed_since_dismissed`, if any, opens. "Dismissed, then changed again: the site watch
       brings it back."
-  13. Back on the morning list. "Your turn: click any span, or press Play to watch again."
+  14. The whole grid (T59): the map rises from the demo lines to Fingrid's grid as OpenStreetMap tags it
+      (`web/data/grid.geojson`), which lights up. "Today {lines}, {km} km. The same free passes cover all {grid_km}
+      km of Fingrid's grid as OpenStreetMap tags it: by ESA's published plans a free look every {gap_h_median} h at
+      the median, within {gap_h_p95} h on 95% of it." (`web/data/coverage.json`, written by `python -m
+      ggengine.gridweb` from gg-coverage's measured result; no new request.)
+  15. The closing card over the grid: "Every free pass compared. The known explained away. Only the unexplained
+      reaches a person." with the stack's own counts (km watched, register entries checked, spans with a change,
+      findings for a person) and the attributions; the caption says "Your turn".
 - The event's page opens in a frame above the morning list (`web/autodemo.js`), so the walk never reloads the page;
   `?autodemo=1` in the address starts it on load. `node scripts/record-autodemo.mjs` records one run as a 1920 x
   1080 MP4 (headless Chrome and ffmpeg) for the stage demo's recorded fallback; rerun it after any change to the

@@ -145,6 +145,8 @@ def layers_main() -> None:
     sf.add_argument("--from-year", type=int, default=2019)
     sf.add_argument("--to-year", type=int, default=2026)
     sf.add_argument("--workers", type=int, default=4)
+    rw = sub.add_parser("row-watch", help="every pass: persistent metal in the right-of-way against its accepted state")
+    rw.add_argument("--year", type=int, default=2026)
     rs = sub.add_parser("row-state", help="bare ground inside the operator's right-of-way in the newest summer (P-17)")
     rs.add_argument("--year", type=int, default=2026)
     sc_ = sub.add_parser("s2-scene", help="Sentinel-2 per clear scene against each pixel's own earlier summers, as observations")
@@ -175,6 +177,10 @@ def layers_main() -> None:
 
     if args.cmd == "s1":
         radar_main(url, zones, client, args.before, args.after, args.baseline_until)
+        return
+
+    if args.cmd == "row-watch":
+        row_watch_main(url, zones, args.year)
         return
 
     if args.cmd == "row-state":
@@ -402,6 +408,137 @@ def scene_days(polygon: str, year: int) -> list[str]:
     key = f"{t0}_{t1}" if t1 <= today - timedelta(days=30) else f"{t0}_{t1}_{today}"
     name = f"{key}.json" if area_key(polygon) == LEGACY_AREA else f"{area_key(polygon)}_{key}.json"
     return of.parse_s2_catalogue(of.fetch_s2_catalogue(polygon, t0, t1, SCENE_RAW / "catalogue" / name))
+
+
+def row_watch_main(url: str, zones, year: int) -> None:
+    """gg-layers row-watch: on every Sentinel-1 pass of `year`, the persistent metal in each span's right-of-way
+    (towers left out) against its accepted state: the summer, or the 30 days after a person's latest decision on
+    the span's right-of-way finding. Growth seen by two orbits at their newest pass raises the site again."""
+    from datetime import date, datetime, timedelta, timezone
+
+    import numpy as np
+    import psycopg
+    import rasterio
+    from rasterio.features import geometry_mask
+    from shapely import wkt
+    from shapely.ops import unary_union
+
+    from . import layers, overpass_fetch as of, rowstate
+    from .db import upsert_observations
+
+    with psycopg.connect(url) as conn:
+        towers = unary_union([wkt.loads(g).buffer(rowstate.TOWER_M)
+                              for (g,) in conn.execute("SELECT ST_AsText(geom) FROM tower").fetchall()])
+        # Fields are left out: a ploughed field turns bright in autumn radar, and farming under a line is allowed.
+        fields = unary_union([wkt.loads(g) for (g,) in conn.execute(
+            """SELECT ST_AsText(geom) FROM explainer WHERE kind = 'field_parcel' AND NOT simulated
+               AND valid_from <= %s AND valid_to >= %s""", (f"{year}-12-31", f"{year}-01-01")).fetchall()])
+        decided = dict(conn.execute(
+            """SELECT e.span_id, max(a.set_at) FROM action a JOIN event e USING (event_id)
+               WHERE e.layer = %s AND NOT e.simulated GROUP BY e.span_id""", (rowstate.LAYER,)).fetchall())
+    summer = (date(year, 6, 1), date(year, 8, 31))
+
+    def accepted_window(sid: str) -> tuple[date, date]:
+        if sid in decided:
+            d0 = decided[sid].date()
+            return d0, d0 + timedelta(days=30)
+        return summer
+
+    orbits = sorted({int(p.name.split("_o")[1].split("_")[0]) for p in (PASS_RAW / "img").glob(f"*_{year}_*.tif")})
+    per_span: dict[str, list[dict]] = {}
+    for orbit in orbits:
+        tiles = []
+        for chunk, box in pass_tiles(zones):
+            files = sorted((PASS_RAW / "img").glob(f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}_o{orbit}_{year}_*.tif"))
+            if not files:
+                continue
+            days = json.loads(files[0].with_suffix(".json").read_text())["days"]
+            if len(days) < rowstate.PERSIST_WINDOW:
+                continue
+            with rasterio.open(files[0]) as ds:
+                a, tf = of.decode_db(ds.read()), ds.transform
+            order = np.argsort(days)
+            vv = np.stack([a[2 * i] for i in order])
+            masks = []
+            for z in chunk:
+                part = z.corridor.difference(towers).difference(fields)
+                if part.is_empty or part.area < 300:
+                    continue
+                masks.append((z.span_id, geometry_mask([layers._reproject(part, layers._TO_UTM)], out_shape=vv.shape[1:],
+                                                       transform=tf, invert=True)))
+            tiles.append(([days[i] for i in order], vv, tf, masks))
+        if not tiles:
+            continue
+        all_days = sorted({d for t in tiles for d in t[0]})
+        # The line's own level on each pass: the median of every tile's corridor pixels that day.
+        ref = {}
+        for d in all_days:
+            vals = [t[1][t[0].index(d)][m] for t in tiles if d in t[0] for _, m in t[3]]
+            vals = [v[np.isfinite(v)] for v in vals]
+            vals = [v for v in vals if v.size]
+            ref[d] = float(np.median(np.concatenate(vals))) if vals else np.nan
+        for days, vv, tf, masks in tiles:
+            r = np.array([ref[d] for d in days])
+            for sid, m in masks:
+                bright = rowstate.bright_stack(vv, m, r)
+                metal = rowstate.persistent(bright, np.isfinite(vv) & m[None])
+                counts = [int(x.sum()) for x in metal]
+                w0, w1 = accepted_window(sid)
+                acc_idx = [i for i, d in enumerate(days) if w0 <= date.fromisoformat(d) <= w1]
+                if len(acc_idx) < 2:
+                    continue
+                accepted = float(np.median([counts[i] for i in acc_idx]))
+                after = [i for i, d in enumerate(days) if date.fromisoformat(d) > w1]
+                grown = rowstate.orbit_growth([counts[i] for i in after], accepted) if after else []
+                run = 0
+                for g in reversed(grown):
+                    if not g:
+                        break
+                    run += 1
+                since = days[after[len(after) - run]] if run else None
+                accepted_any = metal[acc_idx].any(axis=0)
+                new_px = (metal[-1] & ~accepted_any) if run else np.zeros_like(metal[-1])
+                per_span.setdefault(sid, []).append({
+                    "orbit": orbit, "accepted": accepted, "newest": counts[-1], "newest_day": days[-1],
+                    "grown": bool(grown and grown[-1]), "since": since, "run": run,
+                    "new_geom": layers.pixels_geom(new_px, tf) if new_px.any() else None,
+                })
+    rows, raised = [], []
+    newest_any = max((o["newest_day"] for obs in per_span.values() for o in obs), default=None)
+    for z in zones:
+        obs = per_span.get(z.span_id)
+        if not obs:
+            # Nothing to watch here this run (fields only, or too few passes): a fresh row that says so, so an
+            # older run's alarm never stands in for this one.
+            rows.append((z.span_id, accepted_window(z.span_id)[1].isoformat(), newest_any, None, None, None))
+            continue
+        grown = [o for o in obs if o["grown"]]
+        newest = max(o["newest_day"] for o in obs)
+        watch = rowstate.Watch(z.span_id, float(np.mean([o["accepted"] for o in obs])),
+                               float(np.mean([o["newest"] for o in obs])), len(grown),
+                               min((o["since"] for o in grown), default=None), sum(o["run"] for o in grown))
+        geom = unary_union([o["new_geom"] for o in grown if o["new_geom"] is not None]) if grown else None
+        growth = round(watch.newest_px - watch.accepted_px, 2)
+        if watch.raised:
+            raised.append((z.span_id, round(watch.accepted_px, 1), round(watch.newest_px, 1), watch.orbits_grown,
+                           watch.since, watch.passes))
+        t0 = watch.since if watch.raised else accepted_window(z.span_id)[1].isoformat()
+        rows.append((z.span_id, t0, newest, float(watch.passes) if watch.raised else 0.0,
+                     float(max(growth, 0) * 100.0) if watch.raised else 0.0,
+                     geom.wkt if watch.raised and geom is not None and not geom.is_empty else None))
+    with psycopg.connect(url) as conn:
+        for sid, t0, t1, mag, area, geom in rows:
+            if t0 is None or t1 is None:
+                continue
+            upsert_observations(conn, rowstate.WATCH_SOURCE, rowstate.LAYER, str(t0), str(t1), [(sid, mag, area, geom)])
+    print(json.dumps({"year": year, "orbits": orbits, "spans_watched": len(per_span),
+                      "decided_spans": sorted(decided), "rule": {"bright_db": rowstate.BRIGHT_DB,
+                      "persist": f"{rowstate.PERSIST_NEED} of the latest {rowstate.PERSIST_WINDOW} passes",
+                      "min_new_px": rowstate.MIN_NEW_PX, "min_orbits": rowstate.MIN_WATCH_ORBITS},
+                      "raised": raised,
+                      "accepted_vs_newest": {z: [(o["orbit"], o["accepted"], o["newest"]) for o in per_span[z]]
+                                             for z in ("S-HN-012", "S-HN-068", "S-NR-041") if z in per_span}},
+                     indent=2, default=str))
 
 
 def row_state_main(url: str, zones, client, year: int) -> None:
@@ -1122,7 +1259,7 @@ def events_main() -> None:
 
     from . import events, explainers, grid, layers, overpass, radar, scenes
     from .db import (line_km, read_changes, read_engine_events, read_event_inputs, read_explainers, read_level,
-                     read_span_zones, read_watches, retire_unconfirmed, upsert_cost_params, write_events)
+                     read_span_zones, read_watches, retire_layer, retire_unconfirmed, upsert_cost_params, write_events)
 
     parser = argparse.ArgumentParser(prog="gg-events")
     parser.add_argument("--now", help="the reference time, ISO 8601 in UTC (default: now)")
@@ -1225,26 +1362,32 @@ def events_main() -> None:
     from . import rowstate
 
     state_by_span: dict[str, tuple] = {}
-    for src in (rowstate.BRIGHT_SOURCE, rowstate.SOURCE):  # metal first: the stronger, independent sign
+    # The site watch first (metal grown since the accepted state, every pass), then metal, then bare ground.
+    for src in (rowstate.WATCH_SOURCE, rowstate.BRIGHT_SOURCE, rowstate.SOURCE):
         with psycopg.connect(url) as conn:
             src_rows = conn.execute(
                 """
                 SELECT DISTINCT ON (o.span_id) o.span_id, o.obs_id, o.magnitude, coalesce(o.area_m2, 0),
-                       o.geom IS NOT NULL, s.visit_cost_eur, s.next_free_pass_at
+                       o.geom IS NOT NULL OR (o.source = %s AND coalesce(o.area_m2, 0) > 0),
+                       s.visit_cost_eur, o.t_start, o.t_end
                 FROM observation o JOIN span s USING (span_id)
-                WHERE o.source = %s AND NOT o.simulated ORDER BY o.span_id, o.t_end DESC, o.obs_id DESC
-                """, (src,)).fetchall()
-        values = [float(m) for _, _, m, _, _, _, _ in src_rows if m is not None]
-        for sid, obs_id, value, area, raised, visit, next_pass in src_rows:
+                WHERE o.source = %s AND NOT o.simulated ORDER BY o.span_id, o.obs_id DESC
+                """, (rowstate.WATCH_SOURCE, src)).fetchall()
+        watch = src == rowstate.WATCH_SOURCE
+        values = [float(a if watch else m) for _, _, m, a, _, _, _, _ in src_rows if m is not None]
+        for sid, obs_id, value, area, raised, visit, t0, t1 in src_rows:
             if raised and value is not None and sid not in state_by_span:
-                state_by_span[sid] = (obs_id, rowstate.rarity(values, float(value)), visit)
-    for sid, (obs_id, p, visit) in sorted(state_by_span.items()):
+                p = rowstate.rarity(values, float(area if watch else value))
+                state_by_span[sid] = (obs_id, p, visit, (t0, t1, int(value)) if watch else None)
+    for sid, (obs_id, p, visit, watched) in sorted(state_by_span.items()):
         lv = params.levels[level]
         visit_eur = float(visit) if visit is not None else lv.visit_dedicated_eur
         costs = {"wait_free": {"eur": 0.0, "delay_h": None}, **events.image_costs(lv, params),
                  "visit": {"eur": visit_eur, "delay_h": params.visit_delay_h}}
+        first, last, agreeing = watched if watched else (None, None, None)
         desired.append(events.Event(sid, obs_id, rowstate.LAYER, "unexplained", round(p, 6), round(math.log(1 / p), 4),
-                                    "maintenance", level, "visit", costs, None, None))
+                                    "maintenance", level, "visit", costs, None, None,
+                                    first_seen_at=first, last_pass_at=last, passes_agreeing=agreeing))
 
     with psycopg.connect(url) as conn:
         plan = events.plan_writes(read_engine_events(conn), desired)
@@ -1255,6 +1398,8 @@ def events_main() -> None:
             if has_scenes:
                 # The summer pair raised these; every clear day of the season found no lasting change.
                 retired = retire_unconfirmed(conn, plan.not_observed, layers.S2_SOURCE, scenes.SOURCE)
+            # The right-of-way's state this run: a finding no longer raised leaves the queues.
+            retired += retire_layer(conn, rowstate.LAYER, {e.span_id for e in desired if e.layer == rowstate.LAYER})
 
     checked = sum(s.seen for s in spans)
     capacity = params.levels[level].capacity_hybrid
@@ -1335,6 +1480,8 @@ def events_main() -> None:
             "p_of_an_alarm_raised_alone": overpass.QUIET_ALARMS_PER_SPAN_YEAR,
         },
         "right_of_way_state": sorted(e.span_id for e in desired if e.layer == "structure"),
+        "right_of_way_grown_since_accepted": sorted(e.span_id for e in desired
+                                                    if e.layer == "structure" and e.passes_agreeing),
         "beside_the_corridor_per_scene": {
             "strips_with_a_lasting_change": len(beside_change),
             "explained": sum(1 for v in beside_told.values() if v.explained),

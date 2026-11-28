@@ -42,3 +42,22 @@ def test_metal_in_the_opening_is_counted_against_the_lines_own_level():
     assert rs.bright_raised([12, 9]) == (10.5, True)
     assert rs.bright_raised([3, 4]) == (3.5, False)
     assert rs.bright_raised([]) == (0.0, False)
+
+
+def test_a_flash_of_speckle_is_not_metal_but_a_container_that_stays_is():
+    n = 6
+    vv = np.full((n, 2, 3), -12.0)
+    vv[2, 0, 0] = 0.0  # one bright pass: speckle
+    vv[2:, 1, 2] = -2.0  # a container from pass 2 on
+    corridor = np.ones((2, 3), dtype=bool)
+    ref = np.full(n, -12.0)
+    bright = rs.bright_stack(vv, corridor, ref)
+    metal = rs.persistent(bright, np.isfinite(vv))
+    assert not metal[:, 0, 0].any()
+    assert list(metal[:, 1, 2]) == [False, False, False, False, True, True]  # bright on 3 of the latest 4
+
+
+def test_growth_against_the_accepted_state():
+    assert rs.orbit_growth([5, 6, 9, 10], accepted=6.0) == [False, False, True, True]
+    w = rs.Watch("S-HN-068", 20.0, 26.0, 2, None, 4)
+    assert w.raised and not rs.Watch("S", 20.0, 26.0, 1, None, 4).raised

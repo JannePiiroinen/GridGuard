@@ -288,7 +288,7 @@ at any moment and go on with the mouse.
   5. The top card of the queue is highlighted. "A person sees only what no one can explain: {queued} findings,
      each with its cheapest next step."
   6. That card's event opens. "{span}: {label}. First seen {first_seen_at}, {passes_agreeing} passes agree."
-  7. Look closer, calmly (about 25 seconds): MML's aerial photo first, framed 110 m around the observed change so
+  7. Look closer, calmly (about 25 seconds): MML's aerial photo first, framed 110 m on either side of the observed change so
      what stands beside and under the line is in view on any screen; then the true-colour comparison of the same
      window with the before and after line moving slowly across it and back; then each other kind of image for
      about a second; then the aerial photo again. The caption changes with each part.

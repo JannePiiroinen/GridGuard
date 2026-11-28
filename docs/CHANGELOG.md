@@ -259,7 +259,7 @@ and each session writes only under its own.
   The autodemo now has 12 steps, about two minutes: a new step draws every register on the map and lights each in
   turn with its count and publisher, zoomed to where most kinds of register meet the line; the explained example
   draws the declaration and the change inside it with the declaration's id and validity; the finding's image step
-  opens on MML's aerial photo framed 110 m around the change, so the site beside and under the line is in view on
+  opens on MML's aerial photo framed 110 m on either side of the change, so the site beside and under the line is in view on
   any screen, before the Sentinel-2 sweep; a new step shows every free measurement on the span (on S-HN-068: 9, 1
   raised it, 1 more sees a change, 7 see none); and "why no register explains it" names every register with what of
   it touches the span. Checked on the local stack (#65 plus this branch): all 12 steps and their captions.

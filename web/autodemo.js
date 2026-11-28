@@ -100,20 +100,23 @@
     if (!pts.length) return null;
     return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
   }
-  // A geometry's bounds with `metres` around it: [[west, south], [east, north]].
-  function around(g, metres) {
+  // A geometry's bounds, [[west, south], [east, north]], with `wide` metres added across its narrow side and
+  // `slim` metres along its long side: a change along a span is long and thin, and what stands beside it matters.
+  function around(g, wide, slim = wide) {
     const pts = coords(g);
     if (!pts.length) return null;
     let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
     for (const [x, y] of pts) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
-    const dy = metres / 110570, dx = metres / (111320 * Math.cos((((s + n) / 2) * Math.PI) / 180));
+    const my = 110570, mx = 111320 * Math.cos((((s + n) / 2) * Math.PI) / 180);
+    const tall = (n - s) * my >= (e - w) * mx;
+    const dx = (tall ? wide : slim) / mx, dy = (tall ? slim : wide) / my;
     return [[w - dx, s - dy], [e + dx, n + dy]];
   }
 
   // Where the registers are thickest along the line: the span whose surroundings hold the most kinds of register,
   // then the most entries. The walk zooms there, so each register's areas can be told apart on the map.
   const NEAR_KM = 2.2;
-  const LOOK_M = 110;  // the margin around a finding's change in the image step
+  const LOOK_M = 110, LOOK_ALONG_M = 25;  // the margins around a finding's change in the image step: across, along
   function densest(spanFeatures, regFeatures) {
     const pts = regFeatures.map((f) => ({ kind: f.properties.kind, c: centreOf(f.geometry) })).filter((p) => p.c);
     let best = null;
@@ -512,9 +515,9 @@
         const y0 = year(img(kinds[0], "before")), y1 = year(img(kinds[0], "after"));
         const others = kinds.slice(1).filter((k) => k !== "orthophoto");
         const ortho = kinds.includes("orthophoto");
-        // Where to look: the observed change with LOOK_M around it, so what stands beside and under the line is in
-        // view on any screen, a phone's too, and every kind of image shows the same window.
-        const view = d.observation && d.observation.geom ? around(d.observation.geom, LOOK_M) : null;
+        // Where to look: the observed change with LOOK_M on either side of it, so what stands beside and under the
+        // line is in view on any screen, a phone's too, and every kind of image shows the same window.
+        const view = d.observation && d.observation.geom ? around(d.observation.geom, LOOK_M, LOOK_ALONG_M) : null;
         const seenBy = String((o && o.source) || "").startsWith("sentinel-1") ? "Sentinel-1 radar" : "Sentinel-2";
         const LEAD = 1200, ORTHO = 5800, SWEEP = 900 + 4200 + 600 + 1600 + 700, OTHER = 1300, END = 3600;
         out.push({ title: "Look closer", ms: (ortho ? LEAD + ORTHO : 0) + SWEEP + others.length * OTHER + (ortho ? END : 0) + 400,

@@ -751,15 +751,25 @@ COST_DEFAULTS = {
 }
 
 
-def cost_model(findings_per_100km_year: float, image_eur: float, visit_eur: float, q: float) -> dict:
-    """The cost of what reaches a person, per km and year. The free satellite screen costs nothing; each
-    finding is settled by the imagery rule of architecture.md with one finding per image (n = 1): order an
-    image first if i < q * k, then send a crew to the share the image does not settle; else send a crew."""
+def cost_model(findings_per_100km_year: float, image_eur: float, visit_eur: float, q: float,
+               desk_share: float = 0.0, wait_free_share: float = 0.0, route_share: float = 0.0,
+               route_eur: float = 0.0) -> dict:
+    """The cost of what reaches a person, per km and year. The free satellite screen and the registers cost
+    nothing. Of the findings left for a person, a share is settled at the desk (the comparison, "nothing
+    there") and a share by waiting for the next free pass, both at no cost; a share goes on a planned
+    maintenance route at the route price; the rest by the imagery rule of architecture.md with one finding
+    per image (n = 1): an image first if i < q * k, then a crew for the share it does not settle; else a crew."""
+    if min(desk_share, wait_free_share, route_share) < 0 or desk_share + wait_free_share + route_share > 1 + 1e-9:
+        raise ValueError("the shares must be between 0 and 1 and add up to at most 1")
     image_first = image_eur < q * visit_eur
-    per_finding = image_eur + (1 - q) * visit_eur if image_first else visit_eur
+    paid = image_eur + (1 - q) * visit_eur if image_first else visit_eur
+    rest = max(0.0, 1 - desk_share - wait_free_share - route_share)
+    per_finding = route_share * route_eur + rest * paid
     per_km_year = findings_per_100km_year / 100 * per_finding
-    return {"image_first": image_first, "per_finding_eur": round(per_finding, 2),
-            "per_km_year_eur": round(per_km_year, 2), "per_100km_year_eur": round(per_km_year * 100, 2)}
+    worst = findings_per_100km_year / 100 * paid
+    return {"image_first": image_first, "paid_path_eur": round(paid, 2), "paid_share": round(rest, 3),
+            "per_finding_eur": round(per_finding, 2), "per_km_year_eur": round(per_km_year, 2),
+            "per_100km_year_eur": round(per_km_year * 100, 2), "worst_case_per_km_year_eur": round(worst, 2)}
 
 
 @app.get("/cost")
@@ -770,19 +780,28 @@ def cost(
     image_eur: float | None = Query(None, ge=0),
     visit_eur: float | None = Query(None, ge=0),
     grid_km: float = Query(COST_DEFAULTS["grid_km"], gt=0),
+    desk_share: float = Query(0.0, ge=0, le=1, description="settled at the desk at no cost"),
+    wait_free_share: float = Query(0.0, ge=0, le=1, description="settled by the next free pass at no cost"),
+    route_share: float = Query(0.0, ge=0, le=1, description="checked on a planned maintenance route"),
+    route_eur: float | None = Query(None, ge=0),
 ) -> dict:
     """Cost per km per year with the given parameters; prices default to the level's row of cost_params."""
     if level is not None and level not in LEVELS:
         raise HTTPException(status_code=400, detail=f"level must be one of {', '.join(LEVELS)}")
     level = level or current_level()
-    rows = query("SELECT image_eur, visit_dedicated_eur, km FROM cost_params WHERE level = %(l)s", {"l": level})
+    rows = query("SELECT image_eur, visit_dedicated_eur, visit_piggyback_eur, km FROM cost_params WHERE level = %(l)s", {"l": level})
     line_km = query("SELECT round((sum(ST_Length(geom)) / 1000)::numeric, 2) AS km FROM span")[0]["km"]
     row = rows[0] if rows else {}
     i = image_eur if image_eur is not None else json_value(row.get("image_eur"))
     k = visit_eur if visit_eur is not None else json_value(row.get("visit_dedicated_eur"))
     if i is None or k is None:
         raise HTTPException(status_code=409, detail="no prices for this level yet: run the engine's gg-events, or give image_eur and visit_eur")
-    m = cost_model(findings_per_100km_year, float(i), float(k), image_settles_share)
+    r = route_eur if route_eur is not None else json_value(row.get("visit_piggyback_eur"))
+    try:
+        m = cost_model(findings_per_100km_year, float(i), float(k), image_settles_share,
+                       desk_share, wait_free_share, route_share, float(r or 0))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
     line_km = float(line_km or 0)
     return {
         "level": level,
@@ -797,10 +816,16 @@ def cost(
             "visit_eur": {"value": float(k), "source": "given" if visit_eur is not None else f"cost_params, {level}: an estimate"},
             "image_settles_share": {"value": image_settles_share, "source": "q of the imagery rule, an assumption"},
             "free_screen_eur": {"value": 0, "source": "Sentinel-1 and Sentinel-2 are free"},
+            "desk_share": {"value": desk_share, "source": "given; 0 is the worst case"},
+            "wait_free_share": {"value": wait_free_share, "source": "given; 0 is the worst case"},
+            "route_share": {"value": route_share, "source": "given; 0 is the worst case"},
+            "route_eur": {"value": float(r or 0), "source": "given" if route_eur is not None else f"cost_params, {level}: an estimate"},
         },
-        "how": ("What reaches a person per 100 km a year, times the cost of settling one: an image first when it costs "
-                "less than q times a visit, then a crew for the share it does not settle; otherwise a crew. The free "
-                "screen and the registers cost nothing here; software, staff and the operator's own work are not counted."),
+        "how": ("The free screen and the registers explain most changes at no cost; only what stays unexplained "
+                "reaches a person. Of those, the shares settled at the desk or by the next free pass cost nothing, the "
+                "share on a planned route costs the route price, and the rest an image first when it costs less than q "
+                "times a visit (then a crew for what it does not settle), else a crew. Software, staff time and the "
+                "operator's own work are not counted."),
     }
 
 

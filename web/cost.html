@@ -30,6 +30,11 @@
     .path { margin: 0; font-size: 15px; }
     .note { margin: 0; font-size: 12px; color: var(--muted); }
     .error { color: var(--bad); font-size: 13px; margin: 0; }
+    fieldset.funnel { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+    fieldset.funnel legend { font-size: 13px; font-weight: 700; padding: 0 4px; }
+    p.hint { margin: 0; font-size: 12px; color: var(--muted); }
+    .example { align-self: flex-start; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px dashed var(--muted);
+      background: var(--panel); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -49,7 +54,7 @@
   <div class="page">
     <div>
       <h1>What watching the line costs</h1>
-      <p class="lead">The free satellites screen every span and the open registers explain most of what changes, at no cost. What is left reaches a person, and each of those costs either a paid image or a crew. Change the inputs to see the cost per kilometre and year.</p>
+      <p class="lead">The free satellites screen every span and the open registers explain most of what changes, at no cost. Only what stays unexplained reaches a person. Many of those are settled at the desk or by the next free pass, some on a maintenance trip that goes there anyway, and only the rest cost a paid image or a crew. Change the inputs to see the cost per kilometre and year.</p>
     </div>
 
     <div class="row">
@@ -60,6 +65,18 @@
             <span class="hint">Prices come from the level's parameters.</span></label>
           <label>Findings that reach a person, per 100 km a year<input id="findings" type="number" min="0" step="1">
             <span class="hint">18 is the ordinary year on the demo line (decision P8).</span></label>
+          <fieldset class="funnel">
+            <legend>Of the findings left for a person</legend>
+            <label>Settled at the desk (%)<input id="desk" type="number" min="0" max="100" step="5" value="0">
+              <span class="hint">The comparison shows nothing there, or the planner knows the work. No cost.</span></label>
+            <label>Settled by the next free pass (%)<input id="wait" type="number" min="0" max="100" step="5" value="0">
+              <span class="hint">Waiting a day or two for the next free satellite look. No cost.</span></label>
+            <label>Checked on a planned route (%)<input id="route" type="number" min="0" max="100" step="5" value="0">
+              <span class="hint">A stop on a maintenance trip that goes there anyway.</span></label>
+            <label>Route stop (€)<input id="route-eur" type="number" min="0" step="10"></label>
+            <p class="hint" id="rest"></p>
+            <button type="button" class="example" id="example">Fill an example (not measured)</button>
+          </fieldset>
           <label>Paid image (€)<input id="image" type="number" min="0" step="50"></label>
           <label>Crew visit (€)<input id="visit" type="number" min="0" step="50"></label>
           <label>Share an image settles<input id="q" type="number" min="0" max="1" step="0.05">
@@ -72,6 +89,7 @@
         <h2>Result</h2>
         <div class="big">
           <div class="fig main"><div class="label">Per km a year</div><div class="value" id="per-km">–</div></div>
+          <div class="fig"><div class="label">Worst case: every finding a trip</div><div class="value" id="worst">–</div></div>
           <div class="fig"><div class="label">Per finding</div><div class="value" id="per-finding">–</div></div>
           <div class="fig"><div class="label" id="line-label">Demo line a year</div><div class="value" id="line">–</div></div>
           <div class="fig"><div class="label" id="grid-label">Whole grid a year</div><div class="value" id="grid-total">–</div></div>
@@ -93,8 +111,11 @@
     async function compute() {
       const p = new URLSearchParams({ level: $("level").value });
       if (!first) {
-        for (const [id, key] of [["findings", "findings_per_100km_year"], ["image", "image_eur"], ["visit", "visit_eur"], ["q", "image_settles_share"], ["grid", "grid_km"]]) {
+        for (const [id, key] of [["findings", "findings_per_100km_year"], ["image", "image_eur"], ["visit", "visit_eur"], ["q", "image_settles_share"], ["grid", "grid_km"], ["route-eur", "route_eur"]]) {
           if ($(id).value !== "") p.set(key, $(id).value);
+        }
+        for (const [id, key] of [["desk", "desk_share"], ["wait", "wait_free_share"], ["route", "route_share"]]) {
+          p.set(key, String((Number($(id).value) || 0) / 100));
         }
       }
       try {
@@ -103,19 +124,23 @@
         if (!res.ok) throw new Error(Array.isArray(d.detail) ? "Check the inputs." : d.detail);
         $("error").hidden = true;
         $("per-km").textContent = eur(d.per_km_year_eur);
+        $("worst").textContent = eur(d.worst_case_per_km_year_eur);
+        $("rest").textContent = `The rest, ${Math.round(d.paid_share * 100)}%, by the paid path below.`;
         $("per-finding").textContent = eur(d.per_finding_eur);
         $("line").textContent = eur(d.line_year_eur);
         $("line-label").textContent = `Demo line (${d.line_km.toFixed(0)} km) a year`;
         $("grid-total").textContent = eur(d.grid_year_eur);
         $("grid-label").textContent = `Whole grid (${Math.round(d.grid_km).toLocaleString("en-GB")} km) a year`;
         const i = d.inputs;
-        $("path").textContent = d.image_first
-          ? `Each finding: a paid image first (${eur(i.image_eur.value)}), then a crew for the ${Math.round((1 - i.image_settles_share.value) * 100)}% the image does not settle.`
-          : `Each finding: a crew (${eur(i.visit_eur.value)}). An image would cost more than the ${Math.round(i.image_settles_share.value * 100)}% of visits it saves.`;
+        const paidText = d.image_first
+          ? `a paid image first (${eur(i.image_eur.value)}), then a crew for the ${Math.round((1 - i.image_settles_share.value) * 100)}% the image does not settle`
+          : `a crew (${eur(i.visit_eur.value)}); an image would cost more than the ${Math.round(i.image_settles_share.value * 100)}% of visits it saves`;
+        $("path").textContent = `Paid path for the ${Math.round(d.paid_share * 100)}% left: ${paidText}. Free screen and registers: 0 €.`;
         $("how").textContent = d.how;
         if (first) {
           $("findings").value = i.findings_per_100km_year.value; $("image").value = i.image_eur.value;
           $("visit").value = i.visit_eur.value; $("q").value = i.image_settles_share.value; $("grid").value = d.grid_km;
+          $("route-eur").value = i.route_eur.value;
           first = false;
         }
       } catch (e) {
@@ -124,6 +149,8 @@
       }
     }
     $("level").addEventListener("change", () => { first = true; compute(); });
+    // An example only: shares nobody has measured yet, to show what the funnel does to the cost.
+    $("example").addEventListener("click", () => { $("desk").value = 50; $("wait").value = 20; $("route").value = 20; compute(); });
     $("form").addEventListener("input", (e) => { if (e.target.id !== "level") { clearTimeout(timer); timer = setTimeout(compute, 250); } });
     (async () => {
       try { const r = await (await fetch(`${API_URL}/readiness`)).json(); $("level").value = r.level; } catch {}

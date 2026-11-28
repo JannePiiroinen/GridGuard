@@ -204,6 +204,12 @@ and each session writes only under its own.
 
 ### Janne
 
+- The cost calculator follows the whole funnel (after Fingrid's remark of 27.11. that 10 EUR per km is good
+  and 100 EUR clearly too much): of the findings left for a person, the shares settled at the desk and by the
+  next free pass cost nothing, the share checked on a planned route costs the level's piggyback visit (150
+  EUR), only the rest takes the paid path. The shares default to 0 (the worst case, shown beside the result);
+  a button fills an example marked as not measured (50% desk, 20% free pass, 20% route: 17 EUR per km a year
+  against 117 in the worst case). Shares adding up over 100% are refused. 42 API unit tests.
 - The cost calculator (J-4): `GET /cost` gives the cost per km and year of what reaches a person: findings
   per 100 km a year (default 18, decision P8) times the cost of settling one by the imagery rule (an image
   first when it costs less than q times a visit, then a crew for the rest; otherwise a crew), with prices

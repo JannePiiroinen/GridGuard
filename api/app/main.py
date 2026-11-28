@@ -7,6 +7,7 @@ served as GeoJSON in EPSG:4326.
 import json
 import os
 import socket
+import threading
 import time
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -934,8 +935,91 @@ def network_mode() -> str | None:
             mode = "online"
     except OSError:
         mode = "isolated"
+    previous = _probe_cache["mode"]
     _probe_cache.update(at=now, mode=mode)
+    if mode == "isolated" and previous != "isolated":
+        queue_isolation_alert()
     return mode
+
+
+# ---- The Kinéis alert when the box turns isolated (decision T49): simulated, no kit is used ----------------
+# 16 bytes, the most one Kinéis message carries. The first 11 are the alert's fields, big-endian:
+#   0      message type: 1 = the box turned isolated
+#   1-4    when, seconds since 1970 (UTC)
+#   5      readiness level: 0 normal, 1 disturbance, 2 exceptional
+#   6-7    unexplained events open
+#   8-9    field tasks waiting for a report
+#   10     data age in hours, 255 when older or unknown
+# and the last 5 are the first 5 bytes of the ledger head, so a receiver can match the alert to the log; the
+# full SHA-256 anchor would take three messages (architecture.md "Still open").
+KINEIS_ISOLATED = 1
+READINESS_CODE = {"normal": 0, "disturbance": 1, "exceptional": 2}
+
+
+def kineis_payload(at: datetime, readiness: str | None, unexplained: int, pending: int,
+                   data_age_h: float | None, ledger_head: str) -> str:
+    """The alert's 16 bytes as lower-case hex."""
+    def u16(n: int) -> bytes:
+        return max(0, min(0xFFFF, int(n))).to_bytes(2, "big")
+    age = 255 if data_age_h is None else max(0, min(255, round(float(data_age_h))))
+    fields = (bytes([KINEIS_ISOLATED]) + int(at.timestamp()).to_bytes(4, "big")
+              + bytes([READINESS_CODE.get(readiness or "normal", 0)]) + u16(unexplained) + u16(pending) + bytes([age]))
+    head = bytes.fromhex(ledger_head[:10])
+    if len(fields) != 11 or len(head) != 5:
+        raise ValueError("a Kinéis alert is 11 bytes of fields and 5 of the ledger head")
+    return (fields + head).hex()
+
+
+ALERT_FIELDS_SQL = """
+    SELECT (SELECT seq FROM ledger ORDER BY seq DESC LIMIT 1) AS seq,
+           (SELECT hash FROM ledger ORDER BY seq DESC LIMIT 1) AS head,
+           (SELECT level FROM readiness ORDER BY set_at DESC, readiness_id DESC LIMIT 1) AS readiness,
+           (SELECT count(*) FROM event WHERE state = 'unexplained') AS unexplained,
+           (SELECT count(*) FROM event e
+               JOIN LATERAL (SELECT action, set_at FROM action a WHERE a.event_id = e.event_id
+                             ORDER BY set_at DESC, action_id DESC LIMIT 1) la ON true
+               WHERE la.action IN ('dispatch', 'route')
+                 AND NOT EXISTS (SELECT 1 FROM field_report r WHERE r.event_id = e.event_id
+                                 AND r.reported_at >= la.set_at)) AS pending,
+           (SELECT extract(epoch FROM now() - max(t_end)) / 3600 FROM observation) AS data_age_h
+"""
+
+
+def queue_isolation_alert() -> int | None:
+    """Writes one simulated Kinéis row for the turn to isolated; the ledger's trigger chains it. Never fails
+    the caller: the box keeps working isolated whether or not the alert could be written."""
+    try:
+        with connect() as conn:
+            f = conn.execute(ALERT_FIELDS_SQL).fetchone()
+            if f["seq"] is None:
+                return None
+            payload = kineis_payload(datetime.now(timezone.utc), f["readiness"], f["unexplained"], f["pending"],
+                                     f["data_age_h"], f["head"])
+            row = conn.execute(
+                """INSERT INTO outbound (ledger_seq, channel, payload_hex, sent_at, status, simulated)
+                   VALUES (%s, 'kineis', %s, now(), 'sent', true) RETURNING out_id""",
+                (f["seq"], payload),
+            ).fetchone()
+            return row["out_id"]
+    except (psycopg.Error, ValueError):
+        return None
+
+
+def _watch_network() -> None:
+    """Probes the network in the background, so the alert leaves when the box turns isolated even when no
+    screen is open."""
+    while True:
+        try:
+            network_mode()
+        except Exception:  # noqa: BLE001 - the watcher must outlive any one probe
+            pass
+        time.sleep(15)
+
+
+@app.on_event("startup")
+def start_network_watch() -> None:
+    if HEALTH_PROBE_HOST:
+        threading.Thread(target=_watch_network, name="network-watch", daemon=True).start()
 
 
 # The newest engine run that wrote the events (decision T46); the table comes with 007_engine_run.sql, so a

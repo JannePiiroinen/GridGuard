@@ -316,7 +316,12 @@ at any moment and go on with the mouse.
 - The Kinéis alert (T13, decided by T49 on 28.11.): the API writes the `outbound` row, simulated, when the box
   turns isolated: 16 bytes (11 bytes of alert fields and the first 5 bytes of the ledger head; the full SHA-256
   anchor over three messages), `channel` `kineis`, `simulated` true, shown on the control room's alert chip. No
-  kit is used at the event; a real Kinéis send is on the roadmap.
+  kit is used at the event; a real Kinéis send is on the roadmap. Built 28.11.: one row each time the probe turns
+  from not isolated to isolated (a background check every 15 s, so no screen needs to be open), `status` `sent`
+  with `sent_at` now, `ledger_seq` the head it anchors. The 11 alert bytes, big-endian: message type (1 = the box
+  turned isolated), the time as 4 bytes of Unix seconds, the readiness level (0 normal, 1 disturbance, 2
+  exceptional), unexplained events (2 bytes), field tasks waiting for a report (2 bytes), the data's age in hours
+  (1 byte, 255 when older or unknown).
 - Galileo on the field device (T13): a web page gets only a position and its accuracy, not the
   constellation or the OSNMA status, so in a browser field view `position_source` is `simulated` for
   Galileo and the tower number stays primary; the OSNMA check is on the roadmap (T51, replacing the recording of T31).

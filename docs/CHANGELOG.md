@@ -204,6 +204,13 @@ and each session writes only under its own.
 
 ### Janne
 
+- A dismissed finding comes back (Petri's rule of 28.11.): when the engine sees the change begin again after
+  a person said "nothing there" (`first_seen_at` later than the dismissal), the event returns to its queue
+  marked "Changed since you dismissed it" on the card and in the reasoning; the funnel no longer counts it as
+  dismissed. The reasoning names #59's site watch ("More metal in the right-of-way"). Checked on a copy of
+  the database: S-HN-012 dismissed left the maintenance queue and came back marked once its change began
+  again. Janne's stack ran row-state, row-watch, events, images and views: 6 for a person on Fingrid's lines.
+  43 API unit tests.
 - The cost calculator follows the whole funnel (after Fingrid's remark of 27.11. that 10 EUR per km is good
   and 100 EUR clearly too much): of the findings left for a person, the shares settled at the desk and by the
   next free pass cost nothing, the share checked on a planned route costs the level's piggyback visit (150

@@ -79,3 +79,17 @@ def test_cost_funnel_shares_take_the_cost_down_and_are_checked():
     assert funnel["per_km_year_eur"] < worst["per_km_year_eur"] == funnel["worst_case_per_km_year_eur"]
     with pytest.raises(ValueError):
         cost_model(18, 900, 650, 0.7, desk_share=0.8, route_share=0.3)
+
+
+from datetime import datetime, timezone  # noqa: E402
+
+from app.main import changed_since_dismissed  # noqa: E402
+
+
+def test_a_dismissed_finding_returns_only_when_the_change_begins_again_after_it():
+    t = lambda h: datetime(2026, 11, 28, h, tzinfo=timezone.utc)  # noqa: E731
+    base = {"latest_action": "dismiss", "latest_action_at": t(10)}
+    assert changed_since_dismissed({**base, "first_seen_at": t(12)})
+    assert not changed_since_dismissed({**base, "first_seen_at": t(9)})
+    assert not changed_since_dismissed({**base, "first_seen_at": None})
+    assert not changed_since_dismissed({"latest_action": "dispatch", "latest_action_at": t(10), "first_seen_at": t(12)})

@@ -165,3 +165,11 @@ def test_a_field_parcel_explains_farming_even_when_the_ground_ends_bare():
     seen = datetime(2026, 8, 20, tzinfo=timezone.utc)
     told = ex.explain(change, seen, seen, [parcel], bare=change)  # a ploughed field ends bare: still farming
     assert told.explained and told.explainer is parcel
+
+
+def test_an_older_parcel_layer_without_its_id_is_named_by_its_base_parcel():
+    from ggengine import explainers as ex
+
+    feats = [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]},
+              "properties": {"VUOSI": 2022, "PERUSLOHKOTUNNUS": "8580109233", "LOHKONUMERO": 2, "KASVIKOODI": "1400"}}]
+    assert ex.field_parcels(feats)[0].source == "ruokavirasto:2022:8580109233-2"

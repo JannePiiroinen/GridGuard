@@ -1,0 +1,18 @@
+{
+  "what": "Every unexplained finding that reached a person in the engine's run of 28.11.2026 (version #61) on Fingrid's lines L-HN and L-NR, judged by a person: a real site, or a false alarm (nothing there that a change in the right-of-way would mean)",
+  "judged_by": "Petri Korhonen",
+  "judged_at": "2026-11-28",
+  "how": "MML's 0.5 m orthophoto (the service does not give its year) around each finding's observed change, with the span drawn; for S-HN-074 also the Sentinel-2 views of the control room",
+  "window": {"from": "2026-05-01", "to": "2026-11-26", "why": "the earliest start and the latest end of the observations behind the run's events: Sentinel-2 scenes from 1 May, the radar to the newest pass"},
+  "findings": [
+    {"event_id": 25, "span_id": "S-HN-068", "source": "sentinel-1-grd:row-bright-objects", "in_queue": true, "label": "real", "note": "scrapyard beside and partly under the line"},
+    {"event_id": 28, "span_id": "S-NR-041", "source": "sentinel-1-grd:row-metal-watch", "in_queue": true, "label": "real", "note": "sand and storage yard with machines at the line"},
+    {"event_id": 26, "span_id": "S-HN-103", "source": "sentinel-1-grd:row-metal-watch", "in_queue": true, "label": "real", "note": "gravel pit under the line"},
+    {"event_id": 27, "span_id": "S-HN-012", "source": "sentinel-1-grd:row-metal-watch", "in_queue": true, "label": "real", "note": "farm yard with machines or scrap beside the line"},
+    {"event_id": 31, "span_id": "S-NR-045", "source": "sentinel-1-grd:row-metal-watch", "in_queue": true, "label": "false_alarm", "note": "forest right-of-way, nothing visible"},
+    {"event_id": 15, "span_id": "S-HN-074", "source": "sentinel-2-l2a:per-scene-beside", "in_queue": true, "label": "false_alarm", "note": "felling beside the right-of-way, wider than declared; not a matter for the line"},
+    {"event_id": 29, "span_id": "S-HN-094", "source": "sentinel-1-grd:row-metal-watch", "in_queue": false, "label": "false_alarm", "note": "field under the line; later passes no longer raise it"},
+    {"event_id": 32, "span_id": "S-NR-064", "source": "sentinel-1-grd:row-metal-watch", "in_queue": false, "label": "false_alarm", "note": "field under the line; later passes no longer raise it"},
+    {"event_id": 30, "span_id": "S-HN-100", "source": "sentinel-1-grd:row-metal-watch", "in_queue": false, "label": "false_alarm", "note": "field near a farm; later passes no longer raise it"}
+  ]
+}

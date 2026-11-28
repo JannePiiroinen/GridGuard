@@ -299,6 +299,19 @@ and each session writes only under its own.
 - About 18:00, the official baseline (Petri): `git tag baseline-2026-11-28` on #77 f2178e5, the code the hosted demo
   runs, with the pitch video GridGuard-pitch-video-short-v74.mp4 (118 s) in Atlas. Announced in the thread, the
   code channel and Atlas's status. Everything after it is polish; the video can be recorded again in minutes.
+- About 19:00, the pitch's two missing numbers (P-20), each judged by Petri and computed by `python -m ggengine.measure`
+  from the database and the labels in `data/labels/`:
+  - False alarms: the 9 unexplained findings of the run of 28.11. (version #61), judged on MML's aerial photo around
+    each change: 4 real sites (S-HN-068 scrapyard, S-NR-041 sand and storage yard, S-HN-103 gravel pit, S-HN-012 farm
+    yard), 5 false alarms (S-NR-045 forest right-of-way, S-HN-074 felling beside the right-of-way, and three fields
+    the site watch no longer raises). Window 1 May to 26 November 2026 (the observations behind the events), 42.2 km:
+    11.9 false alarms per 100 km in those 7 months, 4.7 still in the queue; not converted to a year.
+  - Detection share: the 75 forest-use declarations valid between the summers in the zones the engine watches, judged
+    in a small labelling page (one pair at a time, keys 1 to 4, each answer saved at once) on Sentinel-2 summer medians
+    2025 and 2026 (148 requests, 70 processing units): 12 felled, 57 not, 6 unsure. The engine raised 7 of the 12
+    (58%, Wilson 95% interval 32% to 81%), all through the strip beside the corridor (`per-scene-beside`); the 5 missed
+    have 0.05 to 1.0 ha in that strip, 4 of them under 0.4 ha. None of the 12 lies inside a corridor (one touches it
+    with 0.01 ha), so the sample measures fellings beside the line, not in the right-of-way.
 
 ### Janne
 

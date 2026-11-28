@@ -296,6 +296,9 @@ and each session writes only under its own.
   the measurements, because it takes the edge the target leaves free. Now no step resets the view when it is left,
   and a frame step spots its target at once with the bar held for the scroll. The short tour shows MML's aerial photo
   again for 3.6 s after the experimental view. Recorded: 118 s, the transition smooth.
+- About 18:00, the official baseline (Petri): `git tag baseline-2026-11-28` on #77 f2178e5, the code the hosted demo
+  runs, with the pitch video GridGuard-pitch-video-short-v74.mp4 (118 s) in Atlas. Announced in the thread, the
+  code channel and Atlas's status. Everything after it is polish; the video can be recorded again in minutes.
 
 ### Janne
 

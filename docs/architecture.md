@@ -131,6 +131,28 @@ actions.
 - **Imagery rule:** order an image first if i / n < q · k, where i is the image's price, n the
   residuals in the same image, q the share of cases an image settles, and k the visit cost at the
   current level.
+- **How a paid ICEYE image is ordered and how long it takes** (Petri's research of 28.11.2026 from ICEYE's public
+  documentation: docs.iceye.com Tasking API and Getting started, sar.iceye.com product specification 6.0.6,
+  iceye.com/tasking, ICEYE's blog on Tactical Access; not checked against a contract, the prices are not public):
+  - The Tasking API needs a signed customer agreement; there is no test instance for developers.
+  - A task is a point (WGS 84) with an imaging window (at least 24 h wide, at most 14 days ahead) and an imaging mode;
+    optional: incidence angle, look side, pass direction, exclusivity, priority, AOI radius. A span or a substation
+    is a point and a radius.
+  - States: `createTask` checks syntax, contract and budget at once; after about 20 minutes the scheduler sets
+    ACTIVE or REJECTED; FULFILLED when the products can be downloaded. A webhook (Notifications API) reports them.
+    A rejection can be retried with a wider window or angle, look side and direction ANY, a smaller radius, or
+    priority COMMERCIAL instead of BACKGROUND.
+  - Time to an image: approval about 20 min; acquisition somewhere in the window (COMMERCIAL: ICEYE commits, the
+    target is fixed at least 12 h before, reliability over 90%; BACKGROUND: only on spare capacity, no commitment);
+    delivery 3 h or 8 h after acquisition (COMMERCIAL) or 24 h (BACKGROUND), in practice often under 4 h.
+  - Tactical Access: a reserved pass, targets set under 40 minutes before it, delivery under 1 to 3 hours; a
+    subscription for large yearly volumes, designed for defence and intelligence customers.
+  - ICEYE's Catalog API searches its archive (about 60,000 SAR images) for a reference image of the same place.
+  - In GridGuard: the "order image" option shows the expected time by tier, never "now": a check (COMMERCIAL,
+    3 h delivery after an acquisition in the next window) and urgent (the next reserved Tactical Access pass, only
+    if the operator or an authority has that subscription). Until there is an agreement the order runs through a
+    mock adapter with the same state machine and the times of these tiers, shown as accelerated and simulated
+    (backlog P-18); ICEYE's open data collection can stand in for the image, marked as such.
 
 ## Open explainers (decision T19, inventory of 26.11.2026)
 

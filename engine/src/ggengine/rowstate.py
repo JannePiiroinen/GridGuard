@@ -13,6 +13,15 @@ and earthworks inside it. So every season the engine also looks at the state:
 3. *A span is raised* when its bare ground is at least MIN_SHARE of the corridor's clear pixels and at least
    MIN_PX pixels (0.12 ha).
 
+4. *Metal in the opening* (a second, independent source): in Sentinel-1's 10 m passes of the summer, each orbit on
+   its own, the median VV of each corridor pixel against the median of the whole line's corridors in the same
+   orbit; towers are left out (TOWER_M around each). Pixels BRIGHT_DB or more brighter are metal: vehicles,
+   machines, scrap, roofs. A span is raised when on average over the orbits at least MIN_BRIGHT_PX pixels are.
+   Measured on Fingrid's lines on 28.11.2026 (summer 2026): the scrap yard (S-HN-068, 27.8 pixels), the earthworks
+   and storage (S-NR-041, 24.8) and the farm yard (S-HN-012, 10.8) were the spans above 10; a 1991 outbuilding
+   inside the right-of-way (S-NR-062) came third by brightness. The threshold was set on these lines with the
+   orthophoto as the reference, so it is not yet validated elsewhere.
+
 What explains it is the operator's own consent (its work list, an input from its own box), not a municipal permit:
 a soil extraction or a building permit near the line says the work is lawful, not that the operator agreed to it in
 its own right-of-way, so permits are shown beside the finding and never explain it. Everything here is arithmetic
@@ -31,6 +40,26 @@ BARE_NDVI_MAX = 0.25
 MIN_CLEAR = 3
 MIN_SHARE = 0.15
 MIN_PX = 3
+
+
+BRIGHT_SOURCE = "sentinel-1-grd:row-bright-objects"
+BRIGHT_DB = 6.0
+MIN_BRIGHT_PX = 10.0
+TOWER_M = 25.0
+
+
+def bright_pixels(vv_median: np.ndarray, corridor: np.ndarray, line_reference_db: float) -> int:
+    """Corridor pixels of one orbit's summer median VV that are BRIGHT_DB or more above the line's corridor median."""
+    with np.errstate(invalid="ignore"):
+        return int((corridor & np.isfinite(vv_median) & (vv_median - line_reference_db >= BRIGHT_DB)).sum())
+
+
+def bright_raised(per_orbit_px: list[int]) -> tuple[float, bool]:
+    """The mean of the bright pixels over the orbits that saw the span, and whether the span is raised."""
+    if not per_orbit_px:
+        return 0.0, False
+    m = float(np.mean(per_orbit_px))
+    return m, m >= MIN_BRIGHT_PX
 
 
 @dataclass(frozen=True)

@@ -311,6 +311,21 @@ and each session writes only under its own.
   26 events, 23 explained, 3 unexplained for a person (S-HN-074, S-HN-068, S-HN-103). Not done: the orthophoto view
   (MML's certificate chain is not trusted by the engine's Python; a decision for Petri). 155 tests.
 
+- **Metal in the right-of-way and the orthophoto view** (on Petri's request to keep the scrap yard and the farm yard in
+  the demo). A second, independent state source (`rowstate.py`, `gg-layers row-state`): in Sentinel-1's 10 m summer
+  passes, per orbit, corridor pixels at least 6 dB brighter than the line's corridors (towers left out, 25 m) are
+  metal: vehicles, machines, scrap, roofs. Ranked on Fingrid's lines (summer 2026, six orbits): 1. the scrap yard
+  S-HN-068 (27.8 bright pixels on average), 2. the earthworks and storage S-NR-041 (24.8), 3. a 1991 outbuilding
+  inside the right-of-way S-NR-062, 4. S-NR-042, 5. the farm yard S-HN-012 (10.8). Raised at 10 or more: S-HN-012,
+  S-HN-068, S-NR-041; the threshold was set on these lines with the orthophoto as the reference, not validated
+  elsewhere. The engine now verifies TLS against the operating system's roots (`truststore`, Petri's decision:
+  MML's and SYKE's Telia root is missing from the bundle of uv's Python), and the orthophoto view comes from MML's
+  WMTS tiles (`GG_MML_WMTS_URL`; MML's open WMS has no orthophoto layer). Fingrid's lines now: 28 events, 23
+  explained, 5 for a person: S-HN-012 (farm yard, metal), S-HN-068 (scrap yard, metal and bare ground), S-HN-103
+  (gravel pit, bare ground; a valid extraction permit shown beside it), S-NR-041 (earthworks and storage, metal),
+  S-HN-074 (felling wider than declared beside the corridor); each with the true colour, the change, false colour,
+  the best scene, the radar and the orthophoto. 157 tests.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

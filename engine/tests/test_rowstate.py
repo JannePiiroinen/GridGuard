@@ -31,3 +31,14 @@ def test_too_little_or_too_cloudy_is_not_raised():
 def test_rarity_ranks_against_the_lines_spans():
     assert rs.rarity([0.0, 0.0, 0.05, 0.2], 0.2) == 0.25
     assert rs.rarity([], 0.2) == 1.0
+
+
+def test_metal_in_the_opening_is_counted_against_the_lines_own_level():
+    vv = np.full((3, 4), -12.0)
+    vv[0, 0:3] = -4.0  # three pixels 8 dB above the line: a machine or scrap
+    vv[2, 3] = -7.0  # 5 dB above: not enough
+    corridor = np.ones((3, 4), dtype=bool)
+    assert rs.bright_pixels(vv, corridor, -12.0) == 3
+    assert rs.bright_raised([12, 9]) == (10.5, True)
+    assert rs.bright_raised([3, 4]) == (3.5, False)
+    assert rs.bright_raised([]) == (0.0, False)

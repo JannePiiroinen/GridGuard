@@ -35,6 +35,8 @@
       background: var(--unexplained); color: var(--bg); }
     .card-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
     .pill { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+    /* The line's summary gives way first (ellipsis), so the header stays one row on a 1280 px screen. */
+    #line-summary { flex: 1 1 0; min-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .chip-btn { border: 1px solid var(--line); font: inherit; font-size: 13px; color: var(--text); cursor: pointer; min-height: 32px; }
     .chip-btn:hover, .chip-btn:focus-visible { border-color: var(--text); outline: none; }
     .chip-btn.ok { background: #e6f4ec; border-color: #9fd3b4; color: #1d6b40; }
@@ -100,10 +102,9 @@
     </div>
     <div class="muted" id="line-summary">Loading the line…</div>
     <button class="ad-play" id="autodemo-play" type="button" title="Walk the funnel by itself in about 90 seconds. Read-only. ← → step, Space pause, Esc stop"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.2 L13.5 8 L4 13.8 Z" fill="currentColor"/></svg>Play demo</button>
-    <div class="spacer"></div>
     <span class="chip" title="Hours since the newest observation ended">Data age <b class="mono" id="data-age">–</b></span>
     <button class="chip chip-btn" id="readiness" type="button" aria-haspopup="dialog" title="Set by a person, never inferred">Readiness <b id="readiness-level">–</b></button>
-    <span class="chip" id="pending" hidden title="Field tasks sent out and still waiting for a report">Waiting for the field <b class="num" id="pending-n">0</b></span>
+    <span class="chip" id="pending" hidden title="Field tasks sent out and still waiting for a report">Field tasks <b class="num" id="pending-n">0</b></span>
     <span class="chip" id="alert" hidden title="The out-of-band alert through satellite IoT">Alert <b id="alert-state">–</b></span>
     <button class="chip chip-btn" id="ledger" hidden type="button" title="Recompute every link of the tamper-evident log now">Log <b class="mono" id="ledger-head">–</b> <span id="ledger-verdict">Verify</span></button>
     <div class="status" id="status" data-state="unknown" role="status" aria-live="polite">
@@ -425,7 +426,7 @@
         $("alert").hidden = !alert.channel;
         $("alert-state").textContent = alert.channel ? `${alert.state}${alert.simulated ? " (simulated)" : ""}` : "";
         $("ledger").hidden = !body.ledger_head;
-        $("ledger-head").textContent = body.ledger_head ? `${body.ledger_head}…` : "";
+        $("ledger-head").textContent = body.ledger_head ? `${body.ledger_head.slice(0, 8)}…` : "";
       } catch {
         show("offline", "No connection");
       }

@@ -484,6 +484,8 @@ def scene_main(url: str, zones, dry_run: bool, season: int | None = None) -> Non
             r = judge(y, k, md)
             row[str(y)] = {p: sum(1 for (sid, pp), x in r.items() if pp == p and x.first_seen_idx is not None)
                            for p in ("corridor", "beside")}
+            row[f"{y}_corridor_spans"] = sorted(sid for (sid, pp), x in r.items()
+                                               if pp == "corridor" and x.first_seen_idx is not None)
         grid_rows.append(row)
 
     per_year, newest = {}, None

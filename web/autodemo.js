@@ -232,6 +232,27 @@
     if (el) el.scrollIntoView({ behavior: "smooth", block });
   }
 
+  // A step may change its caption as it goes (the image step tells what each view is).
+  function say(html, tok) {
+    if (!live(tok)) return;
+    const cap = $("ad-cap");
+    cap.innerHTML = html;
+    cap.classList.remove("ad-enter"); void cap.offsetWidth; cap.classList.add("ad-enter");
+  }
+
+  // Moves the before and after line from one place to another, eased, in the frame's own setSplit.
+  async function sweep(w, from, to, ms, tok) {
+    const t0 = performance.now();
+    for (;;) {
+      if (!live(tok)) return false;
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      w.setSplit(from + (to - from) * e);
+      if (k >= 1) return true;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  }
+
   // ---- The steps: each sets its whole view, so stepping back shows the same as going forward ----
   function steps(D) {
     const queued = D.queue.length;
@@ -320,29 +341,64 @@
       if (kinds.length) {
         const names = kinds.map((k) => KIND_NAME[k] || k);
         const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
-        out.push({ title: "The same place, several ways", ms: 4000 + kinds.length * 1900,
-          caption: `The same place processed ${N(plural(kinds.length, "way", "ways"))}: ${esc(list)}. A person decides in seconds, not hours.`,
+        const img = (k, role) => (d.images || []).find((i) => i.kind === k && i.role === role);
+        const year = (i) => (i && i.taken_from ? new Date(i.taken_from).getFullYear() : null);
+        const y0 = year(img(kinds[0], "before")), y1 = year(img(kinds[0], "after"));
+        const others = kinds.slice(1).filter((k) => k !== "orthophoto");
+        const ortho = kinds.includes("orthophoto");
+        // Where to look: the middle of the observed change, so the zoom lands on the finding.
+        const pts = [];
+        const walk = (c) => (typeof c[0] === "number" ? pts.push(c) : c.forEach(walk));
+        if (d.observation && d.observation.geom) walk(d.observation.geom.coordinates);
+        const focus = pts.length ? [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length] : null;
+        out.push({ title: "Look closer", ms: 6900 + others.length * 1300 + (ortho ? 5600 : 0) + 2600 + 4200,
+          caption: y0 && y1
+            ? `Before and after on the same ground: summer ${N(y0)} against summer ${N(y1)}. The line moves slowly across the site.`
+            : `Before and after on the same ground. The line moves slowly across the site.`,
           async enter(tok) {
             if (!(await show("event", tok, t.event_id))) return;
+            const w = S.frame.contentWindow, doc = fdoc();
+            const button = (k) => doc.querySelector(`#kinds button[data-kind="${k}"]`);
+            const map0 = () => (w.gridguardCompare || [])[0];
             const box = fq("#compare-row .box");
             scrollFrameTo(box, "start");
             spot(box, { frame: true, pad: 8 });
+            const first = button(kinds[0]);
+            if (first && first.getAttribute("aria-pressed") !== "true") { first.click(); await wait(800); }
+            if (!live(tok) || typeof w.setSplit !== "function") return;
+            w.setSplit(0.78);
+            await wait(800);
+            // A calm look: zoom in on the finding, then sweep the line across it and back.
+            const m = map0();
+            if (m) m.easeTo({ zoom: m.getZoom() + 1, center: focus || m.getCenter(), duration: 2200, essential: true });
+            await wait(2400);
+            if (!(await sweep(w, 0.78, 0.18, 4600, tok))) return;
+            await wait(700);
+            if (!(await sweep(w, 0.18, 0.5, 1800, tok))) return;
             await wait(900);
-            const w = S.frame.contentWindow;
-            // Sweep the before and after line once, then show each other kind of image in turn.
-            if (w && typeof w.setSplit === "function") {
-              for (const f of [0.5, 0.42, 0.32, 0.22, 0.15, 0.28, 0.45, 0.62, 0.78, 0.85, 0.72, 0.6, 0.5]) {
+            if (!live(tok)) return;
+            if (others.length) {
+              say(`The same place processed ${N(plural(kinds.length, "way", "ways"))}: ${esc(list)}.`, tok);
+              for (const k of others) {
+                const b = button(k);
+                if (b) b.click();
+                await wait(1300);
                 if (!live(tok)) return;
-                w.setSplit(f);
-                await wait(110);
               }
             }
-            const buttons = [...(fdoc().querySelectorAll("#kinds button") || [])];
-            for (const b of buttons.slice(1)) {
-              await wait(1900);
+            if (ortho) {
+              say(`MML's aerial photo, half a metre a pixel: what is actually there. © Maanmittauslaitos`, tok);
+              button("orthophoto").click();
+              await wait(1100);
+              const mo = map0();
+              if (mo) mo.easeTo({ zoom: mo.getZoom() + 1.5, center: focus || mo.getCenter(), duration: 2800, essential: true });
+              await wait(4500);
               if (!live(tok)) return;
-              b.click();
             }
+            say(`Back to the free satellite image: this is what every pass compares.`, tok);
+            if (first) first.click();
+            await wait(900);
+            if (live(tok)) w.setSplit(0.5);
           },
           leave() {
             const first = fq("#kinds button");
@@ -381,21 +437,21 @@
         if (c.visit) parts.push(`a crew${c.visit.delay_h != null ? ` in about ${N(hours(c.visit.delay_h))}` : ""}`);
         if (parts.length) {
           const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}` : parts[0];
-          out.push({ title: "Free first, paid only if needed", ms: 10500,
+          out.push({ title: "Free first, paid only if needed", ms: 6500,
             caption: `${said.charAt(0).toUpperCase()}${said.slice(1)}. A person decides; nothing is paid before that.`,
             async enter(tok) {
               if (!(await show("event", tok, t.event_id))) return;
               const section = fq("#options");
               scrollFrameTo(section);
               spot(section, { frame: true, pad: 10 });
-              await wait(1200);
+              await wait(600);
               const options = [...(fdoc().querySelectorAll("#options .option") || [])].slice(0, 3);
               for (const opt of options) {
                 if (!live(tok)) return;
                 options.forEach((x) => x.classList.remove("ad-pick"));
                 opt.classList.add("ad-pick");
                 spot(opt, { frame: true, pad: 6 });
-                await wait(2600);
+                await wait(1500);
               }
               if (!live(tok)) return;
               options.forEach((x) => x.classList.remove("ad-pick"));

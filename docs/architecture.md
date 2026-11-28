@@ -280,8 +280,10 @@ at any moment and go on with the mouse.
   4. The top card of the queue is highlighted. "A person sees only what no one can explain: {queued} findings,
      each with its cheapest next step."
   5. That card's event opens. "{span}: {label}. First seen {first_seen_at}, {passes_agreeing} passes agree."
-  6. The image views: the before and after slider sweeps once, then each other kind for about 2 seconds. "The same
-     place processed several ways: true colour, false colour, the change, radar, MML's orthophoto."
+  6. Look closer, calmly (about 24 seconds): the true-colour comparison zooms in on the finding and the before and
+     after line moves slowly across it, from mostly the earlier summer to mostly the later one, and back to the
+     middle; then each other kind of image for about a second; then MML's aerial photo, zoomed in on the finding;
+     then back to the satellite image. The caption changes with each part.
   7. The reasoning: the explainers tried and why each was rejected. "{n} register entries checked; none explains
      it, and why."
   8. The options, one by one. "The next free look in {h} h at no cost, an ICEYE image in about {delay_h} h for
@@ -291,8 +293,9 @@ at any moment and go on with the mouse.
       brings it back."
   11. Back on the morning list. "Your turn: click any span, or press Play to watch again."
 - The event's page opens in a frame above the morning list (`web/autodemo.js`), so the walk never reloads the page;
-  `?autodemo=1` in the address starts it on load. A screen recording of one run is the stage demo's recorded
-  fallback.
+  `?autodemo=1` in the address starts it on load. `node scripts/record-autodemo.mjs` records one run as a 1920 x
+  1080 MP4 (headless Chrome and ffmpeg) for the stage demo's recorded fallback; rerun it after any change to the
+  control room.
 - **The morning list's count.** An `unexplained` event with `queue` `none` was raised by an earlier run that a
   later run no longer raises (taken out of the queue, kept in history). The "This pass" rows show it apart, for
   example "Unexplained 9: in a queue 6, no longer raised 3", so the count a person acts on is the queue's.

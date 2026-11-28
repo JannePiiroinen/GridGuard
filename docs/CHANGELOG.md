@@ -67,6 +67,50 @@ and each session writes only under its own.
   changes are, and a sensitivity table of the simple levers. Their code is exploration: the engine's rules are
   written from the reports in the morning, with tests.
 
+- The five explorations had finished by the morning (checked at about 08:00): each left a report and its key
+  figures under `data/raw/explore/night2/`, and neither the repository nor the database was touched (a clean tree
+  at the night's last commit; 86 events, 393 real observations, 337 explainers and the ledger's head at 319, as
+  before). The figures below are the explorations' own: the engine has not recomputed them, and nobody has looked
+  at the places in an image or on the ground. All are on the demo line (43.9 km) for the comparison of the summers
+  2025 and 2026, where open data alone leaves 62 unexplained spans, 141 per 100 km a year.
+  - *Own history* (165 processing units; the summers 2019 to 2024 fetched for the same 22 tiles). The current rule
+    on the six earlier summer pairs: 1 to 15 unexplained spans in the five ordinary pairs, 15 per 100 km a year on
+    average, and 109 spans after the dry summer of 2023 (248 per 100 km); so 2026 is an exceptional year, not the
+    rule's ordinary noise. A pixel judged against its own earlier summers (at least four of them, three spreads
+    below its normal, the year's line-wide level removed) leaves 5.0 per 100 km a year in ordinary years and 43
+    after the dry summer, but in 2026 still 50 spans; it keeps 10 of the 11 spans open data explains. A harder
+    threshold (four spreads) leaves 1.8 and 14 per 100 km a year and 36 spans in 2026, and keeps 9 of the 11.
+  - *The kind of change.* 103 changed patches on the 73 spans; 63 of them (17.0 of the 24.3 ha) are clearing inside
+    the lines' opening. Sorted by the most severe kind left on a span, 52 of the 62 go to a batch list as routine
+    clearing and 10 are looked at one by one (23 per 100 km a year): six with bare ground, two fellings at the
+    corridor's edge and two unsorted. A radar detector for a new strong object found clearing, not structures.
+  - *Cases instead of spans.* Unexplained spans at most two spans apart joined into one case: 62 spans become 11
+    decisions, three runs of clearing (54 spans; 7, 6 and 11 km, all in the opening of the parallel 110 kV line) as
+    one question each to the maintenance planner and 8 single cases for a person (18 per 100 km a year). Five spans
+    are pulled out of the runs by guards: four whose change reaches beyond the corridor and one three times its
+    run's usual size. The radar's onset months do not move along the line, so no work front can be read from them.
+  - *Further open registers.* Completion declarations, building permits, soil extraction permits and peat
+    production areas explain no span on this line (none within 150 m is valid in the window); field parcels explain
+    3 (62 to 59). Beside the corridor the declarations alone explain 85% of the changed area and 92% with field
+    parcels. 87% of the corridor's unexplained area lies in the 110 kV line's opening.
+  - *A label sheet and the simple levers.* A page with the 73 image pairs for a person to label is ready; nothing is
+    labelled yet. Requiring the radar's confirmation leaves 32 (it keeps 8 of the 11 spans open data explains); an
+    area of at least 0.5 ha with the radar's confirmation leaves 6 (14 per 100 km a year) but gives up 8 of the 11.
+
+  Together: no single rule goes well under 10 per 100 km a year. The kind of change and the cases bring what a
+  person looks at one by one to about 20 per 100 km a year in a clearing year, and the rest is the grid companies'
+  own clearing, which only the operator's work list or one question per run can settle. Which rules enter the
+  engine is decision P8 (a draft); each is written from its report with tests, its figures recomputed first.
+
+- How the residual is said from here on, after Petri's question in the morning: per year. The engine compares one
+  summer with the next, so 62 spans is a year's change, and a later satellite pass does not raise the same change
+  again (an event is one row per span, and a rerun updates it). The "11.8" and "0.95 per 100 km a month" recorded
+  above are those yearly counts divided by twelve, not a monthly measurement: 141 and 11.4 per 100 km a year.
+  Scaled to the grid's about 15,000 km, as arithmetic from one 44 km line and not as a measurement: 15 per 100 km a
+  year is about 2,250 a year, 5 is about 750 (about three a working day), and 20 would be about 3,000, but that is
+  a clearing year's figure and the whole grid is not cleared in the same year. Not measured: the rule's alarm rate
+  when the comparison is run more often than once a year.
+
 ## 27.11.2026 (before the event: the night's exploration outside the repository, then preparation; from 17:00 the event)
 
 ### Petri

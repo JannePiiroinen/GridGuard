@@ -5,6 +5,16 @@ elsewhere. Only lessons whose price was actually paid in this entry. A lesson th
 permanent rule moves into `CLAUDE.md`; the rules carried over from the earlier hackathons are already
 there.
 
+## A rate said without the period it was measured over gets multiplied wrong (28.11.2026)
+
+The unexplained residuals went into the changelog, the status and the thread as "11.8 per 100 km a month",
+although the engine compares one summer with the next: the figure was the yearly count divided by twelve. In the
+morning the number had to be untangled before it could go towards the pitch: whether it repeats after every
+satellite pass (it does not), and what it means for the whole grid, where a quick multiplication came out an
+order of magnitude off. **Rule:** a rate carries the comparison it was measured on (here one summer pair a year)
+and is never converted to a shorter period the engine did not measure; a figure scaled to the whole grid is said
+as arithmetic from one line, with the line's length.
+
 ## A status written from memory missed what the partner had already delivered (27.11.2026)
 
 The evening's Atlas timeline and both status documents still listed Janne's machine details and his

@@ -159,7 +159,8 @@ Fixed in the first hour on 27.11.2026 (decision T35) from Janne's proposal, with
 Enum values are English in code and in the UI. Geometries are stored in EPSG:3067 and served in
 EPSG:4326. Every data table carries `simulated` (bool), shown wherever the row is shown. Readable ids
 (`S-014`, `T-147`) are built deterministically from the line and the tower numbers, so a rerun of the
-engine gives the same ids and field reports stay attached to their spans.
+engine gives the same ids and field reports stay attached to their spans. A demo area with several lines puts
+the line's code in the id (`S-HN-001`, `T-NR-065`, decision T43).
 
 | Table | Fields |
 |---|---|

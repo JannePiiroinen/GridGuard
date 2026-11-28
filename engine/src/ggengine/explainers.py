@@ -23,7 +23,7 @@ Geometry and dates in, a verdict out: deterministic and tested. The registers ar
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from shapely import make_valid
 from shapely.geometry import LineString, shape
@@ -37,6 +37,8 @@ BARE_SHARE_MIN = 0.5  # the share of bare ground in what an explainer covers tha
 
 DECLARATION = "forest_use_declaration"
 WORKLIST = "operator_worklist"
+FIELD_PARCEL = "field_parcel"
+PARCEL_VALID_YEARS_AFTER = 1  # a parcel of year Y also stands for Y + 1, until that year's parcels are published
 # Purpose code 5 is "Maankäytönmuodon muutos", land-use change, in the Forest Centre's own code list 1013
 # ("Metsänkäyttöilmoitusten koodisto- ja tietokantakuvaus", file dated 10.2.2022, read on 28.11.2026). That such
 # fellings beside the line are the grid company's own project is the team's reading until Fingrid confirms it.
@@ -63,8 +65,30 @@ class Explainer:
 
     @property
     def declares_bare_ground(self) -> bool:
-        """A declaration of land-use change: felling that ends as bare ground is what it says."""
-        return self.own_project
+        """A declaration of land-use change, or a field: ground that ends bare is what it says (ploughing,
+        harvest, felling for a new use)."""
+        return self.own_project or self.kind == FIELD_PARCEL
+
+
+def field_parcels(features: list[dict]) -> list[Explainer]:
+    """Ruokavirasto's agricultural parcels (the open GSAA layer of a year): a change on a field is farming
+    (ploughing, sowing, harvest, a new field). A parcel of year Y is valid from 1 January of Y to the end of
+    Y + PARCEL_VALID_YEARS_AFTER, because a field stays a field and the newest year is published late. The crop
+    code is kept in `version` as the register gives it."""
+    out = []
+    for f in features:
+        p = f.get("properties") or {}
+        year, ident = p.get("VUOSI"), p.get("TUNNUS")
+        if not year or ident is None or not f.get("geometry"):
+            continue
+        geom = shape(f["geometry"])
+        out.append(Explainer(
+            FIELD_PARCEL, f"ruokavirasto:{year}:{ident}", geom if geom.is_valid else make_valid(geom),
+            datetime(int(year), 1, 1, tzinfo=timezone.utc),
+            datetime(int(year) + PARCEL_VALID_YEARS_AFTER, 12, 31, 23, 59, tzinfo=timezone.utc),
+            f"crop-{p.get('KASVIKOODI')} {p.get('KASVIKOODI_SELITE_FI') or ''}".strip(),
+        ))
+    return out
 
 
 def declarations(features: list[dict], valid_at: datetime) -> list[Explainer]:

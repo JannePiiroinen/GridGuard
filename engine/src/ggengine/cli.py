@@ -15,54 +15,102 @@ ROOT = Path(__file__).resolve().parents[3]  # the repository root
 RAW = ROOT / "data" / "raw"
 
 
-def grid_main() -> None:
-    """gg-grid: the demo line's towers and spans from MML and OSM, written to DATABASE_URL if set."""
-    area = json.loads((ROOT / "data" / "demo_area.json").read_text())
+def demo_area() -> dict:
+    """The demo area (GG_DEMO_AREA, default data/demo_area.json) with its lines in one shape: an area of one
+    line written the earlier way (osm_line_way, osm_parallel_way) becomes a list of one line without a code."""
+    path = Path(os.environ.get("GG_DEMO_AREA") or (ROOT / "data" / "demo_area.json"))
+    area = json.loads(path.read_text())
+    if "lines" not in area:
+        area = {**area, "simulated_worklist": area.get("simulated_worklist", True), "lines": [{
+            "line_id": area["line_id"], "code": "", "voltage_kv": area["voltage_kv"],
+            "osm_ways": [area["osm_line_way"]], "osm_parallel_way": area.get("osm_parallel_way"),
+            "chainage_from": area["chainage_from"],
+        }]}
+    return area
 
-    osm = sources.fetch_osm_ways(
-        [area["osm_line_way"], area["osm_parallel_way"]], RAW / "osm" / "demo_ways.json"
-    )
-    line_coords, line_nodes, line_tags = sources.osm_way(osm, area["osm_line_way"])
-    line = grid.orient(LineString(line_coords), area["chainage_from"])
-    parallel_coords, _, _ = sources.osm_way(osm, area["osm_parallel_way"])
-    parallel = LineString(parallel_coords)
-    osm_towers = sources.osm_towers(osm, line_nodes)
+
+def operator_opening(area: dict, names: list[str]):
+    """The union of the operator's right-of-way areas of these names, or None when the file is not here."""
+    from shapely.geometry import shape
+    from shapely.ops import unary_union
+
+    rel = area.get("operator_areas")
+    if not rel or not names:
+        return None
+    path = ROOT / rel
+    if not path.exists():
+        return None
+    feats = json.loads(path.read_text())["features"]
+    geoms = [shape(f["geometry"]) for f in feats if f["properties"]["name"] in names]
+    return unary_union(geoms) if geoms else None
+
+
+def merged_line(osm: dict, way_ids: list[int]) -> tuple[LineString, list[int], dict]:
+    """The ways of one line joined end to end (they share their end nodes), its node ids and the first way's tags."""
+    from shapely.ops import linemerge
+
+    parts, nodes, tags = [], [], {}
+    for wid in way_ids:
+        coords, way_nodes, way_tags = sources.osm_way(osm, wid)
+        parts.append(LineString(coords))
+        nodes += [n for n in way_nodes if n not in nodes]
+        tags = tags or way_tags
+    merged = linemerge(parts) if len(parts) > 1 else parts[0]
+    if merged.geom_type != "LineString":
+        raise SystemExit(f"OSM ways {way_ids} do not join into one line; list them so they share end nodes")
+    return merged, nodes, tags
+
+
+def grid_main() -> None:
+    """gg-grid: the demo area's lines, towers and spans from MML and OSM, written to DATABASE_URL if set."""
+    area = demo_area()
+    way_ids = sorted({w for ln in area["lines"] for w in ln["osm_ways"]}
+                     | {ln["osm_parallel_way"] for ln in area["lines"] if ln.get("osm_parallel_way")})
+    cache = RAW / "osm" / ("demo_ways.json" if way_ids == [33691045, 33691046] else
+                           "demo_ways_" + "_".join(str(w) for w in way_ids) + ".json")
+    osm = sources.fetch_osm_ways(way_ids, cache)
 
     poles: list[tuple[float, float]] = []
     for sheet in area["mtk_sheets"]:
         poles += sources.mtk_hv_poles(sources.mtk_sheet(sheet, RAW / "mtk" / "2025"))
 
-    towers = grid.match_towers(line, osm_towers, poles)
-    spans = grid.build_spans(towers, parallel)
-
-    lengths = [s.geom.length for s in spans]
-    summary = {
-        "line_id": area["line_id"],
-        "osm_voltage": line_tags.get("voltage"),
-        "osm_ref": line_tags.get("ref"),
-        "line_km": round(line.length / 1000, 2),
-        "towers": len(towers),
-        "towers_from_mtk": sum(t.source == "mtk" for t in towers),
-        "towers_from_osm": sum(t.source == "osm" for t in towers),
-        "plate_numbers_from_osm": sum(t.number != str(t.ordinal) for t in towers),
-        "mtk_hv_poles_read": len(poles),
-        "spans": len(spans),
-        "span_m_median": round(statistics.median(lengths), 1) if lengths else None,
-        "span_m_max": round(max(lengths), 1) if lengths else None,
-    }
-
     url = os.environ.get("DATABASE_URL")
-    if url:
-        import psycopg
+    summaries = []
+    for ln in area["lines"]:
+        merged, nodes, tags = merged_line(osm, ln["osm_ways"])
+        line = grid.orient(merged, ln["chainage_from"])
+        parallel = LineString(sources.osm_way(osm, ln["osm_parallel_way"])[0]) if ln.get("osm_parallel_way") else None
+        opening = operator_opening(area, ln.get("operator_right_of_way", []))
+        osm_towers = sources.osm_towers(osm, nodes)
+        towers = grid.match_towers(line, grid.towers_from_poles(line, osm_towers, poles), poles, code=ln["code"])
+        spans = grid.build_spans(towers, parallel, code=ln["code"], opening=opening,
+                                 corridor_m=grid.CORRIDOR_400_M if ln["voltage_kv"] >= 400 else grid.CORRIDOR_PARALLEL_M)
+        lengths = [s.geom.length for s in spans]
+        corridor_ha = sum(s.corridor.area for s in spans) / 10000
+        summaries.append({
+            "line_id": ln["line_id"],
+            "osm_voltage": tags.get("voltage"),
+            "osm_ref": tags.get("ref"),
+            "line_km": round(line.length / 1000, 2),
+            "towers": len(towers),
+            "towers_from_mtk": sum(t.source == "mtk" for t in towers),
+            "towers_from_osm": sum(t.source == "osm" for t in towers),
+            "plate_numbers_from_osm": sum(t.number != str(t.ordinal) for t in towers),
+            "spans": len(spans),
+            "span_m_median": round(statistics.median(lengths), 1) if lengths else None,
+            "span_m_max": round(max(lengths), 1) if lengths else None,
+            "corridor": "the operator's right-of-way" if opening is not None else "a buffer",
+            "corridor_ha": round(corridor_ha, 1),
+        })
+        if url:
+            import psycopg
 
-        from .db import upsert_grid
+            from .db import upsert_grid
 
-        with psycopg.connect(url) as conn:
-            upsert_grid(conn, area["line_id"], area["voltage_kv"], towers, spans)
-        summary["written_to_database"] = True
-    else:
-        summary["written_to_database"] = False
-    print(json.dumps(summary, indent=2))
+            with psycopg.connect(url) as conn:
+                upsert_grid(conn, ln["line_id"], ln["voltage_kv"], towers, spans)
+    print(json.dumps({"mtk_hv_poles_read": len(poles), "lines": summaries,
+                      "written_to_database": bool(url)}, indent=2))
 
 
 def layers_main() -> None:
@@ -190,8 +238,7 @@ def s2_tiles(zones, client, years):
 
     from . import sentinel
 
-    for i in range(0, len(zones), 6):
-        chunk = zones[i:i + 6]
+    for chunk in chunks_of_six(zones):
         b = [z.zone.bounds for z in chunk]
         box = sentinel.Box.snapped(min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b))
         name = f"{int(box.minx)}_{int(box.miny)}_{box.width}x{box.height}.tif"
@@ -212,11 +259,23 @@ def pass_tiles(zones):
     from . import sentinel
 
     out = []
-    for i in range(0, len(zones), 6):
-        chunk = zones[i:i + 6]
+    for chunk in chunks_of_six(zones):
         b = [z.zone.bounds for z in chunk]
         out.append((chunk, sentinel.Box.snapped(min(x[0] for x in b), min(x[1] for x in b),
                                                 max(x[2] for x in b), max(x[3] for x in b))))
+    return out
+
+
+def chunks_of_six(zones):
+    """Consecutive spans six at a time, never across two lines, so a tile stays a narrow box along one line."""
+    out, cur = [], []
+    for z in zones:
+        if cur and (len(cur) == 6 or grid.line_code(cur[-1].span_id) != grid.line_code(z.span_id)):
+            out.append(cur)
+            cur = []
+        cur.append(z)
+    if cur:
+        out.append(cur)
     return out
 
 
@@ -233,6 +292,27 @@ def line_polygon_ll(zones) -> str:
     return f"POLYGON(({lon0:.4f} {lat0:.4f},{lon1:.4f} {lat0:.4f},{lon1:.4f} {lat1:.4f},{lon0:.4f} {lat1:.4f},{lon0:.4f} {lat0:.4f}))"
 
 
+# The Petajavesi line's caches were written before areas had keys; they keep their names.
+LEGACY_AREA = "bdf7d5b6a5"  # area_key of the Petajavesi line
+
+
+def catalogue_name(polygon: str, a, b) -> str:
+    k = area_key(polygon)
+    return f"{a}_{b}.json" if k == LEGACY_AREA else f"{k}_{a}_{b}.json"
+
+
+def weather_name(polygon: str, t0, t1) -> str:
+    k = area_key(polygon)
+    return f"{t0}_{t1}.json" if k == LEGACY_AREA else f"{k}_{t0}_{t1}.json"
+
+
+def area_key(polygon: str) -> str:
+    """A short stable name for an area's caches, so two demo areas never share a catalogue or a weather file."""
+    import hashlib
+
+    return hashlib.sha256(polygon.encode()).hexdigest()[:10]
+
+
 def read_passes(from_day: str, to_day: str | None, polygon: str):
     """All unambiguous passes over the line from the catalogue (cached per year; the current year per day)."""
     from datetime import date, datetime, timedelta, timezone
@@ -244,7 +324,7 @@ def read_passes(from_day: str, to_day: str | None, polygon: str):
     products, y = [], t0.year
     while date(y, 1, 1) < t_end:
         a, b = max(t0, date(y, 1, 1)), min(t_end, date(y + 1, 1, 1))
-        products += of.fetch_catalogue(polygon, a, b, PASS_RAW / "catalogue" / f"{a}_{b}.json")
+        products += of.fetch_catalogue(polygon, a, b, PASS_RAW / "catalogue" / catalogue_name(polygon, a, b))
         y += 1
     keep, dropped = of.unambiguous(of.parse_catalogue(products))
     return keep, dropped, t0, t_end
@@ -282,7 +362,7 @@ def pass_fetch_main(zones, from_day: str, to_day: str | None, workers: int) -> N
     cy = sum((z.zone.bounds[1] + z.zone.bounds[3]) / 2 for z in zones) / len(zones)
     lon, lat = Transformer.from_crs("EPSG:3067", "EPSG:4326", always_xy=True).transform(cx, cy)
     weather = of.fetch_weather(round(lat, 3), round(lon, 3), t0 - timedelta(days=7), t_end,
-                               PASS_RAW / "weather" / f"{t0}_{t_end}.json")
+                               PASS_RAW / "weather" / weather_name(polygon, t0, t_end))
     print(json.dumps({
         "passes": len(passes), "dropped_same_direction_same_day": len(dropped),
         "orbits": sorted({q.orbit for q in passes}), "last_pass": passes[-1].start.isoformat(timespec="minutes") if passes else None,
@@ -313,7 +393,8 @@ def scene_days(polygon: str, year: int) -> list[str]:
     today = datetime.now(timezone.utc).date()
     t1 = min(t1 + timedelta(days=1), today + timedelta(days=1))
     key = f"{t0}_{t1}" if t1 <= today - timedelta(days=30) else f"{t0}_{t1}_{today}"
-    return of.parse_s2_catalogue(of.fetch_s2_catalogue(polygon, t0, t1, SCENE_RAW / "catalogue" / f"{key}.json"))
+    name = f"{key}.json" if area_key(polygon) == LEGACY_AREA else f"{area_key(polygon)}_{key}.json"
+    return of.parse_s2_catalogue(of.fetch_s2_catalogue(polygon, t0, t1, SCENE_RAW / "catalogue" / name))
 
 
 def scene_main(url: str, zones, dry_run: bool) -> None:
@@ -496,9 +577,14 @@ def pass_main(url: str, zones, from_day: str, evaluate_from: str, dry_run: bool)
 
     polygon = line_polygon_ll(zones)
     passes, dropped, t0, t_end = read_passes(from_day, None, polygon)
-    weather_files = sorted((PASS_RAW / "weather").glob("*.json"))
+    k = area_key(polygon)
+    weather_files = sorted((PASS_RAW / "weather").glob("*.json" if k == LEGACY_AREA else f"{k}_*.json"))
+    if k != LEGACY_AREA:
+        weather_files = [f for f in weather_files if f.name.startswith(k)]
+    else:
+        weather_files = [f for f in weather_files if f.name[:4].isdigit()]
     if not weather_files:
-        raise SystemExit("no weather; run gg-layers s1-pass-fetch first")
+        raise SystemExit("no weather for this area; run gg-layers s1-pass-fetch first")
     weather = {d: tuple(v) for d, v in json.loads(weather_files[-1].read_text()).items()}
     eval_start = datetime.fromisoformat(evaluate_from).replace(tzinfo=timezone.utc)
     by_orbit = defaultdict(list)
@@ -955,7 +1041,7 @@ def events_main() -> None:
         primary_changes = ({sid: (wkt.loads(g), t0, t0) for sid, (g, t0, t1) in read_changes(conn, primary).items()}
                            if has_scenes else changes)
         bare = {sid: wkt.loads(g) for sid, (g, _, _) in read_changes(conn, layers.S2_BARE_SOURCE).items()}
-        known = read_explainers(conn, ("metsakeskus:", "simulated:worklist:"))
+        known = read_explainers(conn, ("metsakeskus:", "ruokavirasto:", "simulated:worklist:"))
         km = line_km(conn)
         watch_corridor = read_watches(conn, overpass.SOURCE)
         watch_beside = read_watches(conn, overpass.SOURCE_BESIDE)
@@ -1128,7 +1214,7 @@ def explainers_main() -> None:
     from .db import read_span_zones, upsert_explainers
 
     url = sources.env("DATABASE_URL")
-    area = json.loads((ROOT / "data" / "demo_area.json").read_text())
+    area = demo_area()
     with psycopg.connect(url) as conn:
         zones = read_span_zones(conn, grid.REFERENCE_OUTER_M)
         first = conn.execute("SELECT min(t_start) FROM observation WHERE source = %s AND NOT simulated",
@@ -1147,11 +1233,25 @@ def explainers_main() -> None:
                                  "FORESTUSEDECLARATIONNUMBER,STANDNUMBER,STANDNUMBEREXTENSION", cache)
     valid = explainers.declarations(features, valid_at)
     declared = [e for e in valid if slab.intersects(e.geom)]
+    # Fields (Ruokavirasto's open parcels): farming explains a change on a field (P-4).
+    parcels = []
+    if os.environ.get("GG_RUOKAVIRASTO_WFS_URL"):
+        for year in (valid_at.year - 1, valid_at.year):
+            pcache = RAW / "explainers" / f"fieldparcel_{year}_{int(minx)}_{int(miny)}.json"
+            parcels += explainers.field_parcels(sources.fetch_wfs(
+                sources.env("GG_RUOKAVIRASTO_WFS_URL"),
+                f"inspire:LandUse.ExistingLandUse.GSAAAgriculturalParcel.{year}", (minx, miny, maxx, maxy), "TUNNUS",
+                pcache))
+        parcels = [e for e in parcels if slab.intersects(e.geom)]
 
-    osm = sources.fetch_osm_ways([area["osm_line_way"], area["osm_parallel_way"]], RAW / "osm" / "demo_ways.json")
-    parallel = LineString(sources.osm_way(osm, area["osm_parallel_way"])[0])
     work = []
-    for section in json.loads((ROOT / "data" / "simulated_worklist.json").read_text())["sections"]:
+    sections = json.loads((ROOT / "data" / "simulated_worklist.json").read_text())["sections"] \
+        if area.get("simulated_worklist") else []
+    if sections:
+        ln = area["lines"][0]
+        osm = sources.fetch_osm_ways([ln["osm_ways"][0], ln["osm_parallel_way"]], RAW / "osm" / "demo_ways.json")
+        parallel = LineString(sources.osm_way(osm, ln["osm_parallel_way"])[0])
+    for section in sections:
         work += explainers.worklist(
             corridors, parallel, grid.CORRIDOR_PARALLEL_M, section["from_span"], section["to_span"],
             datetime.fromisoformat(section["valid_from"]).replace(tzinfo=timezone.utc),
@@ -1159,7 +1259,7 @@ def explainers_main() -> None:
         )
 
     with psycopg.connect(url) as conn:
-        ids = upsert_explainers(conn, declared + work)
+        ids = upsert_explainers(conn, declared + parcels + work)
 
     in_corridor = unary_union([c for _, c in corridors]).buffer(explainers.TOLERANCE_M)
     prepare(in_corridor)
@@ -1171,6 +1271,8 @@ def explainers_main() -> None:
         "of_them_touching_a_corridor": sum(in_corridor.intersects(e.geom) for e in declared),
         "of_them_the_own_project_purpose_code": sum(e.own_project for e in declared),
         "arrived_after_the_window_started": sum(e.valid_from > valid_at for e in declared),
+        "field_parcels_within_150_m": len(parcels),
+        "field_parcels_touching_a_corridor": sum(in_corridor.intersects(e.geom) for e in parcels),
         "simulated_work_list_rows": len(work),
         "simulated_work_list_ha": round(sum(e.geom.area for e in work) / 10000, 1),
         "explainers_written": len(ids),
@@ -1189,7 +1291,7 @@ def terrain_main() -> None:
     from .db import read_span_lines, write_span_terrain
 
     url = sources.env("DATABASE_URL")
-    area = json.loads((ROOT / "data" / "demo_area.json").read_text())
+    area = demo_area()
     config = json.loads((ROOT / "data" / "cost_params.json").read_text())
     walk = terrain.WalkParams.from_json(config["visit"])
     base_eur = events.Params.from_json(config).levels["normal"].visit_dedicated_eur

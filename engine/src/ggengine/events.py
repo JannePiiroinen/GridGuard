@@ -72,6 +72,7 @@ class Params:
     free_data_delay_h: float  # from a free satellite pass to its data being available
     image_settles_share: float  # q of the imagery rule: the share of cases an image settles
     image_footprint_m: float  # the side of one paid image on the ground
+    image_tiers: dict | None = None  # ICEYE's tiers (data/cost_params.json): commercial and tactical_access
 
     @classmethod
     def from_json(cls, data: dict) -> "Params":
@@ -85,7 +86,7 @@ class Params:
             )
         return cls(levels, float(data["image_delay_h"]), float(data["visit_delay_h"]),
                    float(data["free_data_delay_h"]), float(data["image_settles_share"]),
-                   float(data["image_footprint_m"]))
+                   float(data["image_footprint_m"]), data.get("image_tiers"))
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,9 @@ class SpanInput:
     beside_watch: Watch | None = None  # the per-pass radar in the strip beside it: it may raise alone (T40)
     radar_verdict: Verdict | None = None  # what the explainers say about a change the radar raised alone
     seen_at: datetime | None = None  # the clear scene that first showed the change, when the layer is per scene
+    beside_change: tuple[int, float, datetime] | None = None  # Sentinel-2 per scene beside the corridor:
+    # (obs_id, changed m2, first seen) of a lasting change in the strip, None without one
+    beside_verdict: Verdict | None = None  # what the explainers say about that change
 
     @property
     def seen(self) -> bool:
@@ -219,6 +223,25 @@ def radar_part(s: SpanInput) -> str | None:
     return None
 
 
+def image_costs(lv: "Level", params: Params) -> dict:
+    """The paid image's options in the shape the control room reads: ICEYE's commercial tier (the result known by
+    the end of the window plus delivery; the earliest when the acquisition comes as soon as the lead time allows)
+    and its Tactical Access tier, which needs a subscription. Without tiers, the one image of cost_params."""
+    tiers = params.image_tiers or {}
+    c = tiers.get("commercial")
+    if not c:
+        return {"image": {"eur": lv.image_eur, "delay_h": params.image_delay_h}}
+    approval_h = c["approval_min"] / 60
+    out = {"image": {"eur": lv.image_eur, "delay_h": round(approval_h + c["window_h"] + c["delivery_h"], 1),
+                     "earliest_h": round(approval_h + c["min_lead_h"] + c["delivery_h"], 1), "tier": "commercial",
+                     "approval_min": c["approval_min"], "window_h": c["window_h"], "delivery_h": c["delivery_h"]}}
+    t = tiers.get("tactical_access")
+    if t:
+        out["image_urgent"] = {"eur": None, "delay_h": t["delivery_h"], "tier": "tactical_access",
+                               "available": bool(t.get("available"))}
+    return out
+
+
 def watch_fields(s: SpanInput, raised_by_radar: bool) -> tuple[datetime | None, datetime | None, int | None]:
     """(first_seen_at, last_pass_at, passes_agreeing) of a span's event from the per-pass radar: the newest free
     pass that compared the span, and, while the radar is in alarm, when it began and how many passes agree.
@@ -239,7 +262,7 @@ def watch_fields(s: SpanInput, raised_by_radar: bool) -> tuple[datetime | None, 
 
 
 def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: datetime,
-             radar_rate: dict[str, float] | None = None) -> list[Event]:
+             radar_rate: dict[str, float] | None = None, beside_rate: float | None = None) -> list[Event]:
     """The events of one layer's observations under `level`, in span order.
 
     `radar_rate` is the per-pass radar's measured false alarm rate per span part ("beside", "corridor") and
@@ -283,7 +306,18 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
                 r = radar_rate[part]
                 scored[s.span_id] = (round(r, 6), round(math.log(1 / r), 4), "maintenance")
 
+    # Sentinel-2 per scene raises beside the line too (felling, construction or extraction next to the corridor):
+    # a span with nothing in its corridor and a lasting change in the strip beside it, p its measured rate.
+    beside_raised: set[str] = set()
+    if beside_rate:
+        for s in spans:
+            if s.span_id not in scored and s.beside_change is not None and s.beside_change[1] > 0:
+                beside_raised.add(s.span_id)
+                scored[s.span_id] = (round(beside_rate, 6), round(math.log(1 / beside_rate), 4), "maintenance")
+
     def explained(s: SpanInput) -> bool:  # noqa: F811 (the radar's own verdict for what it raised)
+        if s.span_id in beside_raised:
+            return s.beside_verdict is not None and s.beside_verdict.explained
         v = s.radar_verdict if s.span_id in radar_raised else s.verdict
         return v is not None and v.explained
 
@@ -292,6 +326,7 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
     out = []
     for s in sorted(spans, key=lambda s: s.span_id):
         by_radar = s.span_id in radar_raised
+        by_beside = s.span_id in beside_raised
         if s.seen and s.span_id not in scored:
             continue  # checked and nothing changed: no event
         visit_eur = s.visit_cost_eur if s.visit_cost_eur is not None else lv.visit_dedicated_eur
@@ -301,10 +336,10 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
         wait_h = round((known_at - now).total_seconds() / 3600, 1) if known_at else None
         costs = {
             "wait_free": {"eur": 0.0, "delay_h": wait_h},
-            "image": {"eur": lv.image_eur, "delay_h": params.image_delay_h},
+            **image_costs(lv, params),
             "visit": {"eur": float(visit_eur), "delay_h": params.visit_delay_h},
         }
-        if not s.seen and not by_radar:
+        if not s.seen and not by_radar and not by_beside:
             state, p, score, queue = "unchecked", None, None, "none"
             action = "wait_free" if known_at else None
         elif explained(s):
@@ -319,11 +354,14 @@ def evaluate(spans: Sequence[SpanInput], params: Params, level: str, now: dateti
             else:
                 action = "wait_free" if known_at else "visit"
         waiting = action == "wait_free"
-        verdict = s.radar_verdict if by_radar else s.verdict
+        verdict = s.beside_verdict if by_beside else (s.radar_verdict if by_radar else s.verdict)
         named = verdict if verdict is not None and state != "unchecked" else None
         first, last, agreeing = watch_fields(s, by_radar)
+        if by_beside:
+            first = s.beside_change[2]
         radar_obs = (s.beside_watch if radar_raised.get(s.span_id) == "beside" else s.corridor_watch) if by_radar else None
-        out.append(Event(s.span_id, radar_obs.obs_id if radar_obs else s.obs_id, s.layer, state, p, score, queue,
+        obs_id = s.beside_change[0] if by_beside else (radar_obs.obs_id if radar_obs else s.obs_id)
+        out.append(Event(s.span_id, obs_id, s.layer, state, p, score, queue,
                          level, action, costs, known_at if waiting else None, wait_h if waiting else None,
                          named.exp_id if named else None, named.rejected if named else (), first, last, agreeing))
     return out

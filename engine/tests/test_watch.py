@@ -72,3 +72,16 @@ def test_a_change_seen_per_scene_says_since_when_even_without_the_radar():
     spans[-1] = replace(changed, seen_at=seen, corridor_watch=watch(True, 3))
     e = by_span(events.evaluate(spans, params(), "normal", NOW, radar_rate={"corridor": 0.06}))[changed.span_id]
     assert e.first_seen_at == seen and e.passes_agreeing == 3  # Sentinel-2 saw it before the radar agreed
+
+
+def test_the_image_option_carries_iceyes_tiers():
+    p = params()
+    p = events.Params(p.levels, p.image_delay_h, p.visit_delay_h, p.free_data_delay_h, p.image_settles_share,
+                      p.image_footprint_m, {"commercial": {"approval_min": 20, "min_lead_h": 12, "window_h": 24,
+                                                           "delivery_h": 3},
+                                            "tactical_access": {"delivery_h": 3, "available": False}})
+    c = events.image_costs(p.levels["normal"], p)
+    assert c["image"]["tier"] == "commercial" and c["image"]["delay_h"] == 27.3 and c["image"]["earliest_h"] == 15.3
+    assert c["image_urgent"] == {"eur": None, "delay_h": 3, "tier": "tactical_access", "available": False}
+    e = events.evaluate(line(20), p, "normal", NOW)[-1]
+    assert "image_urgent" in e.action_costs

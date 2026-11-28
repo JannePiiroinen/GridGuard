@@ -49,6 +49,10 @@ MIN_DROP = 0.12  # NDMI: as large in absolute terms as the summer rule asks
 MIN_SPREAD = 0.02
 MIN_PATCH_PX = 3  # 0.12 ha at 20 m, as the summer rule
 LOOK_DAYS = 30
+# How often a strip beside the corridor shows a lasting change in a summer, measured on Fingrid's two lines in the
+# summers 2023-2025 (10, 14 and 11 of 167 strips; felling, fields and construction included, nothing explained
+# away): the p of an event the strip raises. Measured on 28.11.2026.
+BESIDE_LASTING_PER_STRIP_YEAR = round((10 + 14 + 11) / 3 / 167, 4)
 
 
 def _nanmedian(a: np.ndarray, axis) -> np.ndarray:

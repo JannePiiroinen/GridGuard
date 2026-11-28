@@ -120,6 +120,13 @@ The map is empty until the demo line is in the database. With the stack running,
    (cd engine && set -a && . ../.env && set +a && uv run gg-layers s2-scene)
    ```
 
+   The state of the right-of-way: bare ground inside the operator's own opening in the newest summer, fields left
+   out (a gravel pit or a storage yard is old, so change detection cannot raise it):
+
+   ```bash
+   (cd engine && set -a && . ../.env && set +a && uv run gg-layers row-state)
+   ```
+
    Each span's next free Sentinel-1 pass comes from ESA's published acquisition plans
    (`GG_S1_PLANS_PAGE` in `.env`, no key):
 

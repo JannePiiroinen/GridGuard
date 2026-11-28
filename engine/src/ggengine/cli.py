@@ -145,6 +145,8 @@ def layers_main() -> None:
     sf.add_argument("--from-year", type=int, default=2019)
     sf.add_argument("--to-year", type=int, default=2026)
     sf.add_argument("--workers", type=int, default=4)
+    rs = sub.add_parser("row-state", help="bare ground inside the operator's right-of-way in the newest summer (P-17)")
+    rs.add_argument("--year", type=int, default=2026)
     sc_ = sub.add_parser("s2-scene", help="Sentinel-2 per clear scene against each pixel's own earlier summers, as observations")
     sc_.add_argument("--dry-run", action="store_true", help="measure and print, write nothing")
     sc_.add_argument("--season", type=int, help="write this season's result instead of the newest (a replay)")
@@ -173,6 +175,10 @@ def layers_main() -> None:
 
     if args.cmd == "s1":
         radar_main(url, zones, client, args.before, args.after, args.baseline_until)
+        return
+
+    if args.cmd == "row-state":
+        row_state_main(url, zones, client, args.year)
         return
 
     if args.cmd == "s2-scene":
@@ -396,6 +402,44 @@ def scene_days(polygon: str, year: int) -> list[str]:
     key = f"{t0}_{t1}" if t1 <= today - timedelta(days=30) else f"{t0}_{t1}_{today}"
     name = f"{key}.json" if area_key(polygon) == LEGACY_AREA else f"{area_key(polygon)}_{key}.json"
     return of.parse_s2_catalogue(of.fetch_s2_catalogue(polygon, t0, t1, SCENE_RAW / "catalogue" / name))
+
+
+def row_state_main(url: str, zones, client, year: int) -> None:
+    """gg-layers row-state: each span's bare ground inside its corridor (the operator's right-of-way) in the summer
+    median of `year`, fields left out, written as observations of layer structure (P-17)."""
+    import numpy as np
+    import psycopg
+    from rasterio.features import geometry_mask
+    from shapely import wkt
+
+    from . import layers, rowstate
+    from .db import upsert_observations
+
+    with psycopg.connect(url) as conn:
+        fields = [wkt.loads(g) for (g,) in conn.execute(
+            """SELECT ST_AsText(geom) FROM explainer WHERE kind = 'field_parcel' AND NOT simulated
+               AND valid_from <= %s AND valid_to >= %s""", (f"{year}-08-31", f"{year}-06-01")).fetchall()]
+    states = []
+    for chunk, arrays, tf in s2_tiles(zones, client, (year,)):
+        ndmi, ndvi, count = arrays[0]
+        shape_ = ndvi.shape
+        near = [f for f in fields if f.intersects(chunk[0].zone.union(chunk[-1].zone).envelope)] if fields else []
+        field_mask = (geometry_mask(near, out_shape=shape_, transform=tf, invert=True) if near
+                      else np.zeros(shape_, dtype=bool))
+        for z in chunk:
+            corridor = geometry_mask([z.corridor], out_shape=shape_, transform=tf, invert=True)
+            st = rowstate.row_state(z.span_id, ndvi, count, corridor, field_mask)
+            geom = layers.pixels_geom(st.bare, tf) if st.bare_px else None
+            states.append((st, geom))
+    rows = [(st.span_id, round(st.share, 4) if st.clear_px else None, float(st.bare_px * layers.PIXEL_M2),
+             geom.wkt if geom is not None and st.raised else None) for st, geom in states]
+    with psycopg.connect(url) as conn:
+        upsert_observations(conn, rowstate.SOURCE, rowstate.LAYER, f"{year}-06-01", f"{year}-08-31", rows)
+    raised = sorted((st.span_id, round(st.share, 2), st.bare_px) for st, _ in states if st.raised)
+    print(json.dumps({"year": year, "spans": len(states), "field_parcels_left_out": len(fields),
+                      "rule": {"bare_ndvi_max": rowstate.BARE_NDVI_MAX, "min_share": rowstate.MIN_SHARE,
+                               "min_px": rowstate.MIN_PX},
+                      "raised": raised}, indent=2))
 
 
 def scene_main(url: str, zones, dry_run: bool, season: int | None = None) -> None:
@@ -1016,6 +1060,7 @@ def images_main(url: str, client, before: int, after: int) -> None:
 def events_main() -> None:
     """gg-events: events from the observations and the explainers, written in place to DATABASE_URL (P-10, P-4)."""
     import argparse
+    import math
     from dataclasses import replace
     from datetime import datetime, timezone
 
@@ -1050,7 +1095,7 @@ def events_main() -> None:
         primary_changes = ({sid: (wkt.loads(g), t0, t0) for sid, (g, t0, t1) in read_changes(conn, primary).items()}
                            if has_scenes else changes)
         bare = {sid: wkt.loads(g) for sid, (g, _, _) in read_changes(conn, layers.S2_BARE_SOURCE).items()}
-        known = read_explainers(conn, ("metsakeskus:", "ruokavirasto:", "simulated:worklist:"))
+        known = read_explainers(conn, ("metsakeskus:", "ruokavirasto:", "ryhti:", "syke:", "simulated:worklist:"))
         km = line_km(conn)
         watch_corridor = read_watches(conn, overpass.SOURCE)
         watch_beside = read_watches(conn, overpass.SOURCE_BESIDE)
@@ -1099,11 +1144,53 @@ def events_main() -> None:
         return events.Verdict(told_strip.explained, told_strip.explainer.exp_id if told_strip.explainer else None,
                               told_strip.rejected)
 
+    # The strip beside the corridor (Sentinel-2 per scene): its lasting change, judged by the same explainers.
+    with psycopg.connect(url) as conn:
+        beside_rows = conn.execute(
+            """
+            SELECT DISTINCT ON (span_id) span_id, obs_id, coalesce(area_m2, 0), t_start, ST_AsText(geom)
+            FROM observation WHERE source = %s AND NOT simulated ORDER BY span_id, t_end DESC, obs_id DESC
+            """, (scenes.SOURCE_BESIDE,)).fetchall() if has_scenes else []
+    beside_change, beside_told = {}, {}
+    for sid, obs_id, area, t0, g in beside_rows:
+        if area and g:
+            beside_change[sid] = (obs_id, float(area), t0)
+            change = wkt.loads(g)
+            told_b = explainers.explain(change, t0, t0, near(change))
+            if told_b.explained or told_b.explainer is not None:
+                beside_told[sid] = events.Verdict(told_b.explained,
+                                                  told_b.explainer.exp_id if told_b.explainer else None, told_b.rejected)
+
     spans = [replace(s, corridor_watch=watch_corridor.get(s.span_id), beside_watch=watch_beside.get(s.span_id),
                      radar_verdict=radar_verdict(s.span_id),
-                     seen_at=primary_changes[s.span_id][1] if has_scenes and s.span_id in primary_changes else None)
+                     seen_at=primary_changes[s.span_id][1] if has_scenes and s.span_id in primary_changes else None,
+                     beside_change=beside_change.get(s.span_id), beside_verdict=beside_told.get(s.span_id))
              for s in spans]
-    desired = events.evaluate(spans, params, level, now, radar_rate=overpass.QUIET_ALARMS_PER_SPAN_YEAR)
+    desired = events.evaluate(spans, params, level, now, radar_rate=overpass.QUIET_ALARMS_PER_SPAN_YEAR,
+                              beside_rate=scenes.BESIDE_LASTING_PER_STRIP_YEAR if has_scenes else None)
+    # The state of the right-of-way (P-17): bare ground in the operator's opening, never explained by a permit.
+    from . import rowstate
+
+    with psycopg.connect(url) as conn:
+        state_rows = conn.execute(
+            """
+            SELECT DISTINCT ON (o.span_id) o.span_id, o.obs_id, o.magnitude, coalesce(o.area_m2, 0), o.geom IS NOT NULL,
+                   s.visit_cost_eur, s.next_free_pass_at
+            FROM observation o JOIN span s USING (span_id)
+            WHERE o.source = %s AND NOT o.simulated ORDER BY o.span_id, o.t_end DESC, o.obs_id DESC
+            """, (rowstate.SOURCE,)).fetchall()
+    shares = [float(m) for _, _, m, _, _, _, _ in state_rows if m is not None]
+    for sid, obs_id, share, area, raised, visit, next_pass in state_rows:
+        if not raised or share is None:
+            continue
+        p = rowstate.rarity(shares, float(share))
+        lv = params.levels[level]
+        visit_eur = float(visit) if visit is not None else lv.visit_dedicated_eur
+        costs = {"wait_free": {"eur": 0.0, "delay_h": None}, **events.image_costs(lv, params),
+                 "visit": {"eur": visit_eur, "delay_h": params.visit_delay_h}}
+        desired.append(events.Event(sid, obs_id, rowstate.LAYER, "unexplained", round(p, 6), round(math.log(1 / p), 4),
+                                    "maintenance", level, "visit", costs, None, None))
+
     with psycopg.connect(url) as conn:
         plan = events.plan_writes(read_engine_events(conn), desired)
         retired = []
@@ -1192,6 +1279,12 @@ def events_main() -> None:
             "events_the_radar_agrees_with_now": sum(1 for e in desired if e.passes_agreeing),
             "p_of_an_alarm_raised_alone": overpass.QUIET_ALARMS_PER_SPAN_YEAR,
         },
+        "right_of_way_state": sorted(e.span_id for e in desired if e.layer == "structure"),
+        "beside_the_corridor_per_scene": {
+            "strips_with_a_lasting_change": len(beside_change),
+            "explained": sum(1 for v in beside_told.values() if v.explained),
+            "events_raised_by_it": sum(1 for e in desired if e.obs_id in {c[0] for c in beside_change.values()}),
+        },
         "recommended_actions": by_action,
         "wait_free_delay_h": waits,
         "line_km": km,
@@ -1253,6 +1346,25 @@ def explainers_main() -> None:
                 "PERUSLOHKOTUNNUS,LOHKONUMERO",
                 pcache))
         parcels = [e for e in parcels if slab.intersects(e.geom)]
+    # Building permits (SYKE Ryhti) and soil extraction permits (SYKE), every one near the line, ended ones too:
+    # an ended permit explains nothing after its end, and the control room shows it as nearby.
+    permits = []
+    from pyproj import Transformer
+
+    to_ll = Transformer.from_crs("EPSG:3067", "EPSG:4326", always_xy=True)
+    lon0, lat0 = to_ll.transform(minx - 200, miny - 200)
+    lon1, lat1 = to_ll.transform(maxx + 200, maxy + 200)
+    if os.environ.get("GG_RYHTI_BUILDINGS_URL"):
+        permits += explainers.building_permits(sources.fetch_ogc_features(
+            sources.env("GG_RYHTI_BUILDINGS_URL"), (lon0, lat0, lon1, lat1),
+            RAW / "explainers" / f"ryhti_{int(minx)}_{int(miny)}_{date.today().isoformat()}.json"))
+    if os.environ.get("GG_SYKE_EXTRACTION_WFS_URL"):
+        for layer in ("sorahiekka_kaikki", "kalliokivi_kaikki", "muu_kaikki"):
+            permits += explainers.extraction_permits(sources.fetch_wfs(
+                sources.env("GG_SYKE_EXTRACTION_WFS_URL"), f"syke_maa_ainestenottoluvat:Maa_ainestenottoluvat_{layer}",
+                (minx - 300, miny - 300, maxx + 300, maxy + 300), "lupa_id",
+                RAW / "explainers" / f"extraction_{layer}_{int(minx)}_{int(miny)}.json"))
+    permits = [e for e in permits if slab.intersects(e.geom)]
 
     work = []
     sections = json.loads((ROOT / "data" / "simulated_worklist.json").read_text())["sections"] \
@@ -1269,7 +1381,7 @@ def explainers_main() -> None:
         )
 
     with psycopg.connect(url) as conn:
-        ids = upsert_explainers(conn, declared + parcels + work)
+        ids = upsert_explainers(conn, declared + parcels + permits + work)
 
     in_corridor = unary_union([c for _, c in corridors]).buffer(explainers.TOLERANCE_M)
     prepare(in_corridor)
@@ -1283,6 +1395,12 @@ def explainers_main() -> None:
         "arrived_after_the_window_started": sum(e.valid_from > valid_at for e in declared),
         "field_parcels_within_150_m": len(parcels),
         "field_parcels_touching_a_corridor": sum(in_corridor.intersects(e.geom) for e in parcels),
+        "building_permits_near": sum(e.kind == explainers.BUILDING_PERMIT for e in permits),
+        "building_permits_valid_from_2025": sum(e.kind == explainers.BUILDING_PERMIT and e.valid_to.year >= 2025
+                                                for e in permits),
+        "extraction_permits_near": sum(e.kind == explainers.SOIL_EXTRACTION for e in permits),
+        "extraction_permits_valid_from_2025": sum(e.kind == explainers.SOIL_EXTRACTION and e.valid_to.year >= 2025
+                                                  for e in permits),
         "simulated_work_list_rows": len(work),
         "simulated_work_list_ha": round(sum(e.geom.area for e in work) / 10000, 1),
         "explainers_written": len(ids),

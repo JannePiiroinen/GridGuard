@@ -173,3 +173,27 @@ def fetch_wfs(url: str, type_name: str, bbox_3067: tuple[float, float, float, fl
     part.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
     part.rename(cache)
     return features
+
+
+def fetch_ogc_features(url: str, bbox_ll: tuple[float, float, float, float], cache: Path, limit: int = 1000) -> list[dict]:
+    """Every feature of an OGC API Features collection inside a longitude/latitude box (its `next` links followed),
+    as GeoJSON features with lon/lat geometry, cached at `cache`."""
+    if cache.exists():
+        return json.loads(cache.read_text())["features"]
+    features: list[dict] = []
+    nxt = f"{url}?" + urllib.parse.urlencode({"bbox": ",".join(f"{v:.5f}" for v in bbox_ll), "limit": limit, "f": "json"})
+    pages = 0
+    while nxt:
+        req = urllib.request.Request(nxt, headers={"User-Agent": USER_AGENT, "Accept": "application/geo+json"})
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+            page = json.load(resp)
+        features += page.get("features", [])
+        nxt = next((ln["href"] for ln in page.get("links", []) if ln.get("rel") == "next"), None)
+        pages += 1
+        if pages > 200:
+            raise SystemExit(f"{url}: more than {pages} pages in the box; narrow it")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    part = cache.with_suffix(cache.suffix + ".part")
+    part.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+    part.rename(cache)
+    return features

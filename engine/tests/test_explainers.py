@@ -173,3 +173,27 @@ def test_an_older_parcel_layer_without_its_id_is_named_by_its_base_parcel():
     feats = [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]},
               "properties": {"VUOSI": 2022, "PERUSLOHKOTUNNUS": "8580109233", "LOHKONUMERO": 2, "KASVIKOODI": "1400"}}]
     assert ex.field_parcels(feats)[0].source == "ruokavirasto:2022:8580109233-2"
+
+
+def test_permits_stand_for_their_site_and_their_time():
+    from datetime import datetime, timezone
+
+    from ggengine import explainers as ex
+
+    b = ex.building_permits([{"type": "Feature", "geometry": {"type": "Point", "coordinates": [24.9, 60.6]},
+                              "properties": {"rakennusavain": "k1", "pysyva_lupatunnus": "L1", "paatospaivamaara": "2025-01-27Z",
+                                             "valmistumispaivamaara": "2024-02-29Z", "toimenpiteen_laji": "Uusi rakennus",
+                                             "paaasiallinen_kayttotarkoitus": "Teollisuus", "toimenpiteen_tila": "Valmistunut"}}])[0]
+    assert b.kind == ex.BUILDING_PERMIT and b.declares_bare_ground
+    assert abs(b.geom.area - 3.14159 * ex.BUILDING_SITE_M ** 2) < 200
+    assert b.valid_to.date().isoformat() == "2025-02-28"  # a year after a leap-day completion
+    e = ex.extraction_permits([{"type": "Feature", "geometry": {"type": "Point", "coordinates": [386475, 6709760]},
+                                "properties": {"lupa_id": 39333, "lupatunnus": "2115", "tilanimet": "Keskitalo",
+                                               "luvanalkamispvm": "2020-09-08T00:00:00Z", "luvanpaattymispvm": "2030-10-21T00:00:00Z"}}])[0]
+    assert e.kind == ex.SOIL_EXTRACTION and e.valid_to.year == 2030 and e.source == "syke:maa-aines:39333"
+    ended = ex.extraction_permits([{"type": "Feature", "geometry": {"type": "Point", "coordinates": [0, 0]},
+                                    "properties": {"lupa_id": 1, "luvanalkamispvm": "2004-04-27T00:00:00Z",
+                                                   "luvanpaattymispvm": "2014-04-27T00:00:00Z"}}])[0]
+    from shapely.geometry import box
+    seen = datetime(2026, 5, 1, tzinfo=timezone.utc)
+    assert not ex.explain(box(-10, -10, 10, 10), seen, seen, [ended]).explained  # an ended permit explains nothing

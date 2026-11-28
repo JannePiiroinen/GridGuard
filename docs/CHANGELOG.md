@@ -232,6 +232,10 @@ and each session writes only under its own.
 
 ### Janne
 
+- No prices in the control room's options (Janne's call, 28.11.): ICEYE's, a crew's and a drone's real prices
+  are not known, so the reasoning page, the morning list's cards and the autodemo show what each option does
+  and how soon it answers, not a euro figure. Waiting for the free look still says "free". The cost
+  calculator keeps its inputs, all marked as estimates.
 - A dismissed finding comes back (Petri's rule of 28.11.): when the engine sees the change begin again after
   a person said "nothing there" (`first_seen_at` later than the dismissal), the event returns to its queue
   marked "Changed since you dismissed it" on the card and in the reasoning; the funnel no longer counts it as

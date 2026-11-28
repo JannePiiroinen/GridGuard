@@ -68,6 +68,8 @@ case "${1:-}" in
     up)
         env_hosted
         GG_VERSION="${GG_VERSION:-unknown}" "${COMPOSE[@]}" up -d --build
+        # proxy.conf is a bind-mounted file that rsync replaces, so the running proxy would keep the old one.
+        "${COMPOSE[@]}" restart proxy
         # Load the dump on the first start (an empty database has no span table yet).
         for _ in $(seq 1 30); do psql_db 'pg_isready -q -U "$POSTGRES_USER"' && break; sleep 2; done
         if ! psql_db 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select to_regclass(\$\$span\$\$) is not null"' | grep -q t; then

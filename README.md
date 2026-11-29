@@ -321,4 +321,6 @@ video and presentation).
 
 ## Licence
 
-*To be decided by the team.*
+All rights reserved: you may read the code and run it to evaluate it, but not use it, copy it or build on it
+without the team's written permission. See [`LICENSE`](LICENSE). Third-party data and libraries keep their own
+licences, as listed under "Data and attribution" above.

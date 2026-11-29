@@ -1,0 +1,44 @@
+GridGuard
+
+Copyright (c) 2026 Petri Korhonen, Janne Piiroinen, Timo Oiva and Sami Malmi.
+All rights reserved.
+
+This repository is public so that the CASSINI Hackathons' judges, mentors and
+organisers, and anyone else, can read and evaluate what the team built at the
+12th CASSINI Hackathon (Espoo, 27-29 November 2026).
+
+You may:
+
+  - read the source code and the documents in this repository;
+  - run the software on your own machine to evaluate it, as the README
+    describes.
+
+You may not, without the copyright holders' prior written permission:
+
+  - use the software, or any part of it, in production or for any commercial
+    purpose;
+  - copy, modify, merge, publish, distribute, sublicense or sell it, or any
+    work derived from it, other than the view and fork that GitHub's Terms of
+    Service allow on github.com;
+  - remove or change this notice.
+
+Nothing in this notice grants a licence to any patent, trademark or name,
+including the name GridGuard.
+
+Third-party data and software keep their own licences and attributions, as the
+README lists them: Copernicus Sentinel data (contains modified Copernicus
+Sentinel data 2026), the National Land Survey of Finland's data
+(© Maanmittauslaitos, CC BY 4.0), OpenStreetMap data (© OpenStreetMap
+contributors, ODbL; web/data/grid.geojson stays under the ODbL), the open
+registers of the Finnish Forest Centre, the Finnish Food Authority and the
+Finnish Environment Institute, and the libraries the software uses.
+
+For permission, contact the team coordinator, Petri Korhonen, through this
+repository.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

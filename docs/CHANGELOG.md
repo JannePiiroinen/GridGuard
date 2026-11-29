@@ -7,6 +7,10 @@ and each session writes only under its own.
 
 ### Petri
 
+- About 13:40, the licence before the repository opens (decision T60): `LICENSE` is all rights reserved; anyone may
+  read the code and run it to evaluate it, nothing more without the team's written permission; third-party data
+  keep their own licences. The README's "Licence" points to it. Before opening, the history was checked:
+  `gitleaks git` found no leaks in 155 commits, and no server address, key or Fingrid area file is tracked.
 - About 10:35, the pitch video calmer (Timo: v74 was too fast to speak over): the short tour (`?tour=short`) drops
   three details the speaker says instead (the funnel's rows on the map, the list of free sources on the span, the
   experimental super-resolution view) and gives the other ten steps more time: about 11 s a step instead of about 10,

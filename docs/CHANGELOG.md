@@ -7,7 +7,12 @@ and each session writes only under its own.
 
 ### Petri
 
-- About 13:40, the licence before the repository opens (decision T60): `LICENSE` is all rights reserved; anyone may
+- About 13:10, the project submitted on TAIKAI (Petri saved the project page; the deadline was 14:00 locally and
+  16:00 on TAIKAI): the teaser, the live demo and the repository as links, the calmer video (#82) and a new
+  description replacing the pre-event one, whose Galileo, Kinéis and ICEYE lines read as built when they are
+  roadmap, simulated or mocked. Recorded exactly as submitted in `docs/submission/texts.md`; the commit that adds
+  it is tagged `submission`. The pitch deck was submitted separately by Sami.
+- About 13:15, the licence before the repository opens (decision T60): `LICENSE` is all rights reserved; anyone may
   read the code and run it to evaluate it, nothing more without the team's written permission; third-party data
   keep their own licences. The README's "Licence" points to it. Before opening, the history was checked:
   `gitleaks git` found no leaks in 155 commits, and no server address, key or Fingrid area file is tracked.

@@ -5,6 +5,19 @@ elsewhere. Only lessons whose price was actually paid in this entry. A lesson th
 permanent rule moves into `CLAUDE.md`; the rules carried over from the earlier hackathons are already
 there.
 
+## The weekend was built for the operator and measured for the jury, but nothing was built to be seen on stage (29.11.2026)
+
+GridGuard's weekend went to what the operator needs and what can be measured: the funnel on every free pass,
+explainers that must fit, numbers with how they were measured, isolated operation. The stage got the control room
+as it is, a careful two-minute tour of flat maps and lists. Another team's stage demo showed a three-dimensional map
+of aerial photo and laser scanning, and its business story was worked far further; on stage that view sold better
+than our measured numbers. The view was within reach: the National Land Survey's open 0.5 m orthophoto and open
+0.5 points/m² laser scan make such a scene in about a day, and GridGuard's own pitch already said the laser baseline
+was the next step. For the operator the 3D view adds little; for the jury's first thirty seconds it is what they
+remember. **Rule:** in a hackathon, build one view for the stage early, from open data, that a judge understands
+without words (for GridGuard: a finding in 3D, the corridor's laser points and the aerial photo together), and tell
+the measured numbers on top of it; the business story is worked from Friday evening, not on Sunday morning.
+
 ## An origin that names no cache lets the CDN choose hours (28.11.2026)
 
 The hosted demo's web files went out without a Cache-Control header. Cloudflare then kept `autodemo.js` and `config.js`

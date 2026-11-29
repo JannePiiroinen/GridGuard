@@ -3,6 +3,18 @@
 What was done and what was measured. Newest day first; under each day `### Petri` and `### Janne`,
 and each session writes only under its own.
 
+## 29.11.2026 (Sunday, the event)
+
+### Petri
+
+- About 10:35, the pitch video calmer (Timo: v74 was too fast to speak over): the short tour (`?tour=short`) drops
+  three details the speaker says instead (the funnel's rows on the map, the list of free sources on the span, the
+  experimental super-resolution view) and gives the other ten steps more time: about 11 s a step instead of about 10,
+  the register walk 2.4 s a register instead of 1.9, the before and after sweep at the long tour's pace. The long
+  tour, which the hosted demo plays first, is unchanged. Recorded: 118.6 s at 1920 x 1080; the steps start at 0:02
+  (the line), 0:12 (the registers), 0:28 (explained away), 0:39 (look closer), 0:57 (why no register), 1:07 (a person
+  decides), 1:19 (a known site, quiet until something moves), 1:32 (the log), 1:39 (the whole grid), 1:50 (the card).
+
 ## 28.11.2026 (Saturday, the event)
 
 ### Petri
